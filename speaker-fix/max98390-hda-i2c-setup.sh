@@ -80,6 +80,9 @@ SYSFS="/sys/bus/i2c/devices/i2c-${BUS}"
 
 case "$ACTION" in
     start)
+        # Normally already autoloaded from the ACPI device; install.sh explains why
+        # there is no /etc/modules-load.d entry
+        modprobe snd-hda-scodec-max98390-i2c 2>/dev/null || true
         # ACPI already created a device at the first address (0x38).
         # Probe the bus to find which other amplifiers are present.
         ADDRS=$(find_present_addrs "$BUS")

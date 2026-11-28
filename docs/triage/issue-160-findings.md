@@ -477,6 +477,27 @@ but untested. C896 (2-amp) needs a loader check first. Strict mode = small opt-i
 >
 > Once you confirm, I'll add the Book4 Pro 16" to the supported list. Thanks again. Your analysis also gives us a ready path for the Pro 360, the Pro 14" and the Book2 Pro SE once owners can test.
 
+## Round 4 — hardware test (7237743590)
+
+Reporter: NP960XGK-KG1FR, Ubuntu 26.10 (dracut 112-7), kernel 7.3.0-11, Secure Boot, strict mode, v0.3.114.
+
+- Extractor auto-detected `0x144dc890`; output byte-identical to group D in his driver.
+- Second boot: 4/4 amps `using Windows amp tables`, 36/36 registers as expected, sound/power equivalent to Windows (subjective), suspend/resume OK. Hibernate not tested.
+- Power (whole system, 5 min): idle 4.01 W avg, Spotify 10.47 W avg.
+
+**Bug found on first boot:** `/etc/modules-load.d/max98390-hda.conf` → dracut's systemd-modules-load module `instmods` those modules into the initramfs (hostonly) → `0x38` (ACPI) probes before switch-root, `max98390-galaxybook.bin` → -ENOENT. Strict kept it off; without strict it would silently run Redrix while `0x39/0x3c/0x3d` (created after switch-root by the setup service) run Windows. Affects every dracut distro: Fedora, and fresh Ubuntu 26.04 LTS and 26.10 (both ship dracut; upgraded installs keep initramfs-tools).
+
+His workaround: `install_items` of the `.bin` + strict conf. Not taken: every re-extract / strict toggle then needs an initramfs rebuild or a stale copy is used; per-generator hooks. `MODULE_FIRMWARE` rejected for the same staleness.
+
+**Fix (v0.3.115):** install.sh drops the modules-load.d entry (i2c driver autoloads from ACPI alias; setup script now `modprobe`s it), writes `/etc/dracut.conf.d/90-max98390-hda.conf` with `omit_drivers` when dracut is present, rebuilds the initramfs (`update-initramfs -u -k all`, else `dracut --force --regenerate-all`, skipped with a note if mkinitcpio is also present). `chown -R root:root` the DKMS source (`cp -a` kept the invoking user's uid). uninstall.sh / check-upstream.sh remove the dracut conf.
+
+`omit_drivers` alone is not enough: dracut still copies `/etc/modules-load.d/*.conf`, and initrd `systemd-modules-load` then logs `Failed to find module` (exit 0, but an error line at boot).
+
+Verified in containers:
+- Ubuntu 26.04 + real DKMS build, new installer: initrd has no max98390, old conf removed, `/usr/src/max98390-hda-1.0` root-owned; uninstall removes the conf. Control with v0.3.114 installer: both modules + conf in initrd after `update-initramfs`, source tree owned by uid 1000.
+- Fedora 43 dracut branch (stand-in modules): 3 entries before, none after; writes `/boot/initramfs-<kver>.img`.
+- No hardware test of the new load path yet (reporter invited).
+
 ## Status
 
-OPEN. Shipped in v0.3.114 (b07b3bd); "on main" note posted (7236911818). Awaiting reporter hardware test steps 1–8; on success add NP960XGK to README tested list.
+OPEN. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix shipped in v0.3.115; reply 4 invites the reporter to switch from his `install_items` workaround and confirm four post-switch-root probes.

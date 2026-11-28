@@ -31,6 +31,7 @@ Samsung Galaxy Book4 laptops using **MAX98390 speaker amplifiers** have no audio
 - Samsung Galaxy Book5 Pro — Speaker fix works, mic continues to work (community-confirmed)
 - Samsung Galaxy Book4 Pro (NP940XGK, subsystem 0x144dca07) — Zorin OS 18.1, Kernel 6.17.0-23-generic (community-confirmed, [#53](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/53))
 - Samsung Galaxy Book2 Pro SE (NP950XGK-KA2FR, subsystem 0x144dc896) — Ubuntu 26.04, Kernel 7.0.0-42-generic, internal mic still works (community-confirmed, [#137](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/137))
+- Samsung Galaxy Book4 Pro 16" (NP960XGK-KG1FR, subsystem 0x144dc890) — Ubuntu 26.10, Kernel 7.3.0-11-generic, Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890) and strict mode: all four amps, suspend/resume (community-confirmed, [#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160))
 
 The upstream PR was also reported working on Galaxy Book4 Pro, Pro 360, and Pro 16-inch by other users — this fix should work on those models too.
 
@@ -83,7 +84,7 @@ This is a **DKMS out-of-tree driver package** that provides the missing `snd-hda
 | `/usr/local/sbin/max98390-hda-check-upstream.sh` | Checks for native kernel support; auto-removes this package when found |
 | `/etc/systemd/system/max98390-hda-i2c-setup.service` | Systemd service: runs I2C setup on boot |
 | `/etc/systemd/system/max98390-hda-check-upstream.service` | Systemd service: upstream detection on boot |
-| `/etc/modules-load.d/max98390-hda.conf` | Ensures modules load on every boot |
+| `/etc/dracut.conf.d/90-max98390-hda.conf` | Only where dracut is installed (Fedora, Ubuntu 26.04+): keeps the modules out of the initramfs so they load after `/lib/firmware` is reachable |
 | `/usr/src/max98390-hda-1.0/` | DKMS source tree (auto-rebuilds on kernel updates) |
 
 ## Installation
@@ -288,6 +289,8 @@ sudo reboot
 
 Check `dmesg | grep -i max98390` after rebooting — it should log `using Windows amp tables: 35 registers, 95 DSM words` on `0x38`/`0x39` and `17 registers, 40 DSM words` on `0x3c`/`0x3d`. If `/lib/firmware/max98390-galaxybook.bin` is not present (or if you pass `windows_tuning=0` to `snd-hda-scodec-max98390`), the driver falls back to the built-in Redrix DSM tables.
 
+> **Installed before v0.3.115 on Fedora, Ubuntu 26.04+ or another dracut distro?** Re-run `sudo ./install.sh` and reboot. Older installs let dracut copy the modules into the initramfs, so the first amp (`0x38`) started before `/lib/firmware` was reachable and quietly fell back to the built-in tuning (or stayed off in strict mode) while the other three used the Windows tables ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)). The tell is `using Windows amp tables` on only three amps in `dmesg`. The installer now keeps the modules out of the initramfs, so the file never needs to be copied into it, and rebuilding the file only needs a reboot.
+
 #### Opt-in: strict mode (no fallback to the built-in tuning)
 
 > **Off by default, and most people should leave it off.** Normally, if the Windows tables can't be used, the driver quietly falls back to the built-in Redrix tuning that every other user runs, so the speakers still work. Strict mode replaces that fallback with **silence**. It does not make the speakers any safer. It only guarantees that if you hear the speakers, they are running your model's Windows tables.
@@ -301,7 +304,7 @@ sudo reboot
 
 With strict mode on, an amp whose tables aren't applied stays **off** and logs `windows_tuning_strict: Windows amp tables not applied (…), amp left OFF`. Things that will leave your speakers silent:
 
-- `/lib/firmware/max98390-galaxybook.bin` is missing, moved, unreadable or corrupt. On NixOS it isn't in `hardware.firmware`. If your distro loads the module from the initramfs, the file must be in the initramfs too.
+- `/lib/firmware/max98390-galaxybook.bin` is missing, moved, unreadable or corrupt. On NixOS it isn't in `hardware.firmware`. If the module is loaded from the initramfs, the file isn't readable there; on dracut distros, installs before v0.3.115 did this for `0x38` (see above).
 - `windows_tuning=0` is set at the same time. Strict mode then keeps every amp off.
 - An I2C error while the tables are written, at boot or on resume. **Only that amp** goes silent, so you may hear, say, woofers without tweeters, or one side only. It stays that way until the next resume or reboot re-initializes it.
 

@@ -132,6 +132,8 @@ mkdir -p "${SRC_DIR}/src"
 cp -a "$(dirname "$0")/src/"*.{c,h} "${SRC_DIR}/src/"
 cp -a "$(dirname "$0")/src/Makefile" "${SRC_DIR}/src/"
 cp -a "$(dirname "$0")/dkms.conf" "${SRC_DIR}/"
+# cp -a keeps the invoking user's ownership; root builds this tree into kernel modules
+chown -R root:root "${SRC_DIR}"
 
 # Configure DKMS to sign modules with a MOK key when Secure Boot is enabled.
 # Track the key path so we can verify enrollment after the build.
@@ -345,13 +347,27 @@ systemctl daemon-reload
 systemctl enable max98390-hda-i2c-setup.service
 systemctl enable max98390-hda-check-upstream.service
 
-# Module autoload
-echo "Configuring module autoload..."
-cat > /etc/modules-load.d/max98390-hda.conf << 'EOF'
-# MAX98390 HDA speaker amplifier driver (Galaxy Book4)
-snd-hda-scodec-max98390
-snd-hda-scodec-max98390-i2c
+# Module loading: the I2C driver autoloads from the ACPI MAX98390 device, and the
+# setup service modprobes it as well. No /etc/modules-load.d entry: dracut copies
+# those modules into the initramfs, where amp 0x38 probes before the real root is
+# mounted and can't read /lib/firmware/max98390-galaxybook.bin (issue #160).
+rm -f /etc/modules-load.d/max98390-hda.conf
+if command -v dracut >/dev/null 2>&1; then
+    echo "Keeping the speaker modules out of the dracut initramfs..."
+    mkdir -p /etc/dracut.conf.d
+    cat > /etc/dracut.conf.d/90-max98390-hda.conf << 'EOF'
+# MAX98390 speaker fix: load from the real root, where /lib/firmware is (issue #160)
+omit_drivers+=" snd-hda-scodec-max98390 snd-hda-scodec-max98390-i2c "
 EOF
+    echo "Rebuilding initramfs for all installed kernels..."
+    if command -v update-initramfs >/dev/null 2>&1; then
+        update-initramfs -u -k all || echo "WARNING: initramfs rebuild failed; run 'sudo update-initramfs -u -k all' before rebooting."
+    elif ! command -v mkinitcpio >/dev/null 2>&1; then
+        dracut --force --regenerate-all || echo "WARNING: initramfs rebuild failed; run 'sudo dracut --force --regenerate-all' before rebooting."
+    else
+        echo "NOTE: both dracut and mkinitcpio are installed. If dracut builds your initramfs, run 'sudo dracut --force --regenerate-all'."
+    fi
+fi
 
 echo ""
 echo "=== Installation complete ==="
