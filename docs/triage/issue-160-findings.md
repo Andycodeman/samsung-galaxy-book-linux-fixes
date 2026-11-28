@@ -501,3 +501,16 @@ Verified in containers:
 ## Status
 
 OPEN. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix a426048 released v0.3.115; reply 4 (7243536715) invites the reporter to switch from his `install_items` workaround and confirm four post-switch-root probes.
+
+## Follow-up — Pro 14" (CA07) and Pro 360 (C892) added as unconfirmed (v0.3.116)
+
+Offsets from the reporter's pointer-array dump (`adi_xrefs-results.txt`), file = rva − 0x2200:
+
+| Index | 0x38 | 0x39 | 0x3C | 0x3D | DSM W | DSM T |
+|---|---|---|---|---|---|---|
+| 1 (C892) | 0x9510 | 0x95F0 | 0x95A0 | 0x9680 | 0x96D0 | 0x99D0 |
+| 4 (CA07) | 0xA710 | 0xA7F0 | 0xA7A0 | 0xA880 | 0xA8D0 | 0xABD0 |
+
+Same 0x600 stride and C layout as indices 2/3; `adi_groups-results.txt` shows sizes 35/35/17/17 for B and E. E differs from C/D only in woofer 0x2392–0x2394 (Rdc) and 0x23BA (0x98 vs 0x94); B = A byte for byte.
+SSID→index for 1 and 4 (C892, CA07) is the reporter's reading of the string table. I verified the string bytes only for C1D8/C890; the strings at rva 0x119A0–0x11A00 (→1) and 0x11B20–0x11B80 (→4) follow the same 4-variant, 0x20-stride pattern.
+Extractor: `confirmed: False` profiles under `95b7e636…` only; building needs `--unconfirmed`, prints a low-volume warning. Harness: synthetic driver with distinct groups A–E → each SSID gets its group for all 4 amps + both DSMs; unconfirmed refused without the flag.

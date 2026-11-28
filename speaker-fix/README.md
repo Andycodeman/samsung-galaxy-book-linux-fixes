@@ -267,12 +267,31 @@ This fix provides the **raw hardware driver only** — it gets the speakers work
 
 If you have a dual-boot setup or a copy of your Windows partition, you can build `/lib/firmware/max98390-galaxybook.bin` locally from your own Windows amp driver (`ADIAmpDriver.sys` v1.0.0.44). Nothing from the Windows driver is redistributed here. The Windows driver carries a table set per laptop and picks one from the codec's subsystem ID ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)), and so does the script. Supported so far:
 
-| Laptop | Codec `Subsystem Id` | Verified `ADIAmpDriver.sys` SHA-256 |
-|---|---|---|
-| Galaxy Book4 Ultra (`NP960XGL`) | `0x144dc1d8` | `b24fa092…`, `95b7e636…` |
-| Galaxy Book4 Pro 16" (`NP960XGK`) | `0x144dc890` | `95b7e636…` |
+| Laptop | Codec `Subsystem Id` | Verified `ADIAmpDriver.sys` SHA-256 | Tested on the laptop |
+|---|---|---|---|
+| Galaxy Book4 Ultra (`NP960XGL`) | `0x144dc1d8` | `b24fa092…`, `95b7e636…` | yes |
+| Galaxy Book4 Pro 16" (`NP960XGK`) | `0x144dc890` | `95b7e636…` | yes ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)) |
+| Galaxy Book4 Pro 14" (`NP940XGK`) | `0x144dca07` | `95b7e636…` | **not yet**, needs `--unconfirmed` |
+| Galaxy Book4 Pro 360 (`NP960QGK`) | `0x144dc892` | `95b7e636…` | **not yet**, needs `--unconfirmed` |
 
-The script reads your codec `Subsystem Id` from `/proc/asound` and refuses to run on any other codec. Pass `--subsystem 0x144dc890` (or `0x144dc1d8`) to build on another machine. The old `--force` still means `--subsystem 0x144dc1d8`. It also checks each candidate `.sys` against the SHA-256s verified for your codec and refuses unknown files instead of guessing offsets. The driver holds tables for other Samsung models too, but they stay unsupported until someone with that laptop tests them. If yours is refused, please open an issue with the script's output.
+The script reads your codec `Subsystem Id` from `/proc/asound` and refuses to run on any other codec. Pass `--subsystem 0x144dc890` (or another ID from the table) to build on another machine. The old `--force` still means `--subsystem 0x144dc1d8`. It also checks each candidate `.sys` against the SHA-256s verified for your codec and refuses unknown files instead of guessing offsets. The Book2 Pro SE (`0x144dc896`) has a 2-amp table set in the driver, which isn't supported yet. If yours is refused, please open an issue with the script's output.
+
+#### Unconfirmed models: Book4 Pro 14" and Pro 360
+
+The Pro 14" and Pro 360 table sets are the ones the Windows driver itself loads on those laptops. The offsets come from the driver's own pointer tables, decoded the same way as for the Ultra and Pro 16", where they were then confirmed on real hardware. But nobody has tested these two sets on their own laptop yet, so the script asks for `--unconfirmed`:
+
+```bash
+python3 extract_adi_tables.py --unconfirmed /mnt/windows/Windows/System32/DriverStore/FileRepository/adiampdriver.inf_amd64_*/ADIAmpDriver.sys
+```
+
+What to expect if something about them is wrong, and how to check:
+
+- **Swapped or silent speakers.** The tables set left/right routing. The script refuses tables whose left/right settings aren't the expected pair, but listen to `speaker-test -c2 -t wav -l1` first anyway.
+- **Too quiet, or protection that kicks in too late.** The tables also carry the speakers' resistance and protection settings, which the amp uses to limit volume and heat. Start at low volume, and don't play loud for long stretches until the sound has been checked.
+- **Nothing is permanent.** The amps keep no settings once powered off. To go back to the built-in tuning, `sudo rm /lib/firmware/max98390-galaxybook.bin` and reboot.
+- **Pro 360:** on one Pro 360 the right speakers stay silent even with the built-in tuning ([#99](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/99)). Compare with and without the file before blaming the tables.
+
+Please report what you hear and the `dmesg | grep -i max98390` output in an issue, even if it all works. That's what moves a model into the tested list.
 
 When the firmware file is present, the driver initializes each amplifier with the per-amp TDM slot routing (`0x201B`, `0x201D`, `0x201F`, `0x2021` for Left `0x38`/`0x3C` and Right `0x39`/`0x3D`), thermal/Rdc registers, and per-pair DSM coefficients (95 words for woofers `0x38`/`0x39`, 40 words for tweeters `0x3C`/`0x3D`):
 

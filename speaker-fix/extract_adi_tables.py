@@ -9,7 +9,8 @@ This script reads the set for the user's own codec from the .sys on their Window
 partition, so no vendor binary is redistributed.
 
 Supported codecs (see PROFILES): 144D:C1D8 Galaxy Book4 Ultra, 144D:C890 Galaxy
-Book4 Pro 16".
+Book4 Pro 16". Unconfirmed, needs --unconfirmed: 144D:CA07 Galaxy Book4 Pro 14",
+144D:C892 Galaxy Book4 Pro 360.
 
 Usage:
     python3 extract_adi_tables.py [-o max98390-galaxybook.bin] [--subsystem 0x144dc890] /mnt/windows/Windows/System32/DriverStore/FileRepository/adiampdriver.inf_amd64_*/ADIAmpDriver.sys
@@ -29,19 +30,37 @@ import struct
 
 # Table offsets inside each verified ADIAmpDriver.sys, per codec subsystem ID.
 # The driver maps the codec SUBSYS to a project ID and indexes six pointer arrays
-# with it (project 2 = C1D8, project 3 = C890; decoded in issue #160). Every other
-# project in the driver is left out until someone with that laptop tests it.
+# with it (decoded in issue #160): project 1 = C892, 2 = C1D8, 3 = C890, 4 = CA07.
+# "confirmed": False = offsets read from the driver's pointer arrays but not yet
+# tested on that laptop; building one needs --unconfirmed. Project 0 (F02E, same
+# tables as C892) and project 5 (C896, 2 amps) are left out.
 C1D8_ULTRA = {
     "model": "Galaxy Book4 Ultra (NP960XGL)",
     "amps": [(0x9B10, 35), (0x9BF0, 35), (0x9BA0, 17), (0x9C80, 17)],  # 0x38 0x39 0x3C 0x3D
     "dsm": [(0x9CD0, 95), (0x9FD0, 40)],                                # pair A (0x38/0x39), pair B
     "dsm_index": [0, 0, 1, 1],
+    "confirmed": True,
 }
 C890_PRO16 = {
     "model": "Galaxy Book4 Pro 16-inch (NP960XGK)",
     "amps": [(0xA110, 35), (0xA1F0, 35), (0xA1A0, 17), (0xA280, 17)],
     "dsm": [(0xA2D0, 95), (0xA5D0, 40)],
     "dsm_index": [0, 0, 1, 1],
+    "confirmed": True,
+}
+CA07_PRO14 = {
+    "model": "Galaxy Book4 Pro 14-inch (NP940XGK)",
+    "amps": [(0xA710, 35), (0xA7F0, 35), (0xA7A0, 17), (0xA880, 17)],
+    "dsm": [(0xA8D0, 95), (0xABD0, 40)],
+    "dsm_index": [0, 0, 1, 1],
+    "confirmed": False,
+}
+C892_PRO360 = {
+    "model": "Galaxy Book4 Pro 360 (NP960QGK)",
+    "amps": [(0x9510, 35), (0x95F0, 35), (0x95A0, 17), (0x9680, 17)],
+    "dsm": [(0x96D0, 95), (0x99D0, 40)],
+    "dsm_index": [0, 0, 1, 1],
+    "confirmed": False,
 }
 PROFILES = {
     # sha256 of ADIAmpDriver.sys 1.0.0.44 -> {codec subsystem id: profile}
@@ -51,6 +70,8 @@ PROFILES = {
     "95b7e6367125bca34ba48e1d32ba3bcb8beebc2473ac7f9bd627cf88b4431f71": {
         "0x144dc1d8": C1D8_ULTRA,
         "0x144dc890": C890_PRO16,
+        "0x144dca07": CA07_PRO14,
+        "0x144dc892": C892_PRO360,
     },
 }
 SUPPORTED = sorted({sub for p in PROFILES.values() for sub in p})
@@ -127,6 +148,12 @@ def main():
         action="store_true",
         help="Old spelling of --subsystem 0x144dc1d8 (Galaxy Book4 Ultra)",
     )
+    ap.add_argument(
+        "--unconfirmed",
+        action="store_true",
+        help="Allow a table set that has not been tested on that laptop yet "
+        "(Book4 Pro 14\" and Pro 360, see the README)",
+    )
     args = ap.parse_args()
 
     if args.subsystem:
@@ -158,6 +185,13 @@ def main():
             "Do not guess: report the version and sha256 in an issue."
         )
 
+    if not k["confirmed"] and not args.unconfirmed:
+        raise SystemExit(
+            f"the {k['model']} tables (codec {sub}) are read from the Windows driver's own "
+            "pointer tables but have not been tested on that laptop yet. Read the README's "
+            "'Unconfirmed models' notes, then re-run with --unconfirmed."
+        )
+
     b = chosen_b
     amps = [byte_table(b, o, n) for o, n in k["amps"]]
     dsms = [dsm_table(b, o, n) for o, n in k["dsm"]]
@@ -182,6 +216,9 @@ def main():
     print(f"wrote {args.output} ({len(blob)} bytes) for {k['model']}, codec {sub}: "
           f"amps={[len(t) for t in amps]} "
           f"dsm={[len(t) for t in dsms]} sha256={hashlib.sha256(blob).hexdigest()[:16]}…")
+    if not k["confirmed"]:
+        print("UNCONFIRMED tables: start at low volume, check dmesg and left/right before "
+              "turning it up, and please report the result in an issue.")
 
 
 if __name__ == "__main__":
