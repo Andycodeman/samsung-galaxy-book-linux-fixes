@@ -500,4 +500,4 @@ Verified in containers:
 
 ## Status
 
-OPEN. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix shipped in v0.3.115; reply 4 invites the reporter to switch from his `install_items` workaround and confirm four post-switch-root probes.
+OPEN. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix a426048 released v0.3.115; reply 4 (7243536715) invites the reporter to switch from his `install_items` workaround and confirm four post-switch-root probes.
