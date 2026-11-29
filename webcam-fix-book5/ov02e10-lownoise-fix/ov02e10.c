@@ -619,6 +619,12 @@ static int ov02e10_enable_streams(struct v4l2_subdev *sd,
 		goto out;
 
 	ret = ov02e10_set_stream_mode(ov02e10, 1);
+	if (ret)
+		goto out;
+
+	/* Changing the flips while streaming corrupts a frame */
+	__v4l2_ctrl_grab(ov02e10->hflip, true);
+	__v4l2_ctrl_grab(ov02e10->vflip, true);
 
 out:
 	if (ret)
@@ -635,6 +641,9 @@ static int ov02e10_disable_streams(struct v4l2_subdev *sd,
 
 	ov02e10_set_stream_mode(ov02e10, 0);
 	pm_runtime_put(ov02e10->dev);
+
+	__v4l2_ctrl_grab(ov02e10->hflip, false);
+	__v4l2_ctrl_grab(ov02e10->vflip, false);
 
 	return 0;
 }
