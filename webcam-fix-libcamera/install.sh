@@ -637,6 +637,9 @@ if $NEEDS_ROTATION_FIX; then
                 sudo rm -rf "$IPU_BRIDGE_FIX_SRC"
                 sudo mkdir -p "$IPU_BRIDGE_FIX_SRC"
                 sudo cp -a "$IPU_BRIDGE_DIR/"* "$IPU_BRIDGE_FIX_SRC/"
+                # cp -a keeps the user's ownership and mode bits; only root may write a tree root builds
+                sudo chown -R root:root "$IPU_BRIDGE_FIX_SRC"
+                sudo chmod -R go-w "$IPU_BRIDGE_FIX_SRC"
 
                 # Secure Boot handling for Fedora
                 if [[ "$DISTRO" == "fedora" ]] && mokutil --sb-state 2>/dev/null | grep -q "SecureBoot enabled"; then

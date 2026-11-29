@@ -500,7 +500,15 @@ Verified in containers:
 
 ## Status
 
-OPEN. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix a426048 released v0.3.115; reply 4 (7243536715) invites the reporter to switch from his `install_items` workaround and confirm four post-switch-root probes.
+CLOSED 2026-11-29. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix a426048 released v0.3.115 and CONFIRMED on hardware (7254314649); source-mode hardening released v0.3.117.
+
+## Round 5 — v0.3.115 confirmed on hardware (7254314649)
+
+Ubuntu 26.10, 7.3.0-11, dracut 112-7, SB, strict. Custom `install_items` conf removed, official installer run; both kernels' initramfs regenerated. In the initrd: no max98390 modules, no `.bin`, no modules-load.d conf. Only `etc/modprobe.d/max98390-strict.conf` remains (dracut copies modprobe.d; harmless with no module in the initrd). Switch root 2.51 s; 0x38 probes 3.97 s, 0x39/0x3c/0x3d 6.57–6.67 s, all four "Windows tables loaded", no strict failure. 36/36 registers identical to the v0.3.114 run, at boot and after suspend/resume. Hibernate not tested.
+
+**Permissions note:** his session umask is 002, so the git checkout is 664 and `cp -a` carries that into `/usr/src/max98390-hda-1.0` (664 root:root after our chown). Fix: `chmod -R go-w` after the chown. The same `sudo cp -a` into `/usr/src` exists in webcam-fix-book5 (vision-driver, ipu-bridge-fix) and webcam-fix-libcamera (ipu-bridge-fix), with no chown at all, so those got `chown -R root:root` + `chmod -R go-w` too. ov02c10-26mhz-fix and ov02e10-lownoise-fix use plain `cp` as root (root-owned, mode masked by root's umask), so no change there.
+
+Verified: ubuntu:26.04 container, repo copied as a user with umask 002 (src files 664 u:u), `install.sh --force` with stubbed dkms → every file in `/usr/src/max98390-hda-1.0` is `-rw-r--r-- root:root`, dirs `drwxr-xr-x`. Webcam edits: `bash -n` only.
 
 ## Follow-up — Pro 14" (CA07) and Pro 360 (C892) added as unconfirmed (v0.3.116)
 

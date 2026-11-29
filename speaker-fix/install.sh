@@ -132,8 +132,10 @@ mkdir -p "${SRC_DIR}/src"
 cp -a "$(dirname "$0")/src/"*.{c,h} "${SRC_DIR}/src/"
 cp -a "$(dirname "$0")/src/Makefile" "${SRC_DIR}/src/"
 cp -a "$(dirname "$0")/dkms.conf" "${SRC_DIR}/"
-# cp -a keeps the invoking user's ownership; root builds this tree into kernel modules
+# cp -a keeps the invoking user's ownership and mode bits (664 under a umask
+# of 002); root builds this tree into kernel modules, so only root may write it
 chown -R root:root "${SRC_DIR}"
+chmod -R go-w "${SRC_DIR}"
 
 # Configure DKMS to sign modules with a MOK key when Secure Boot is enabled.
 # Track the key path so we can verify enrollment after the build.

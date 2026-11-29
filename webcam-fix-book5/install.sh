@@ -406,6 +406,9 @@ else
     sudo rm -rf "$SRC_DIR"
     sudo mkdir -p "$SRC_DIR"
     sudo cp -a "$EXTRACTED_DIR"/* "$SRC_DIR/"
+    # cp -a keeps the user's ownership and mode bits; only root may write a tree root builds
+    sudo chown -R root:root "$SRC_DIR"
+    sudo chmod -R go-w "$SRC_DIR"
 
     # Ensure dkms.conf exists
     if [[ ! -f "$SRC_DIR/dkms.conf" ]]; then
@@ -558,6 +561,9 @@ if $NEEDS_ROTATION_FIX; then
             sudo rm -rf "$IPU_BRIDGE_FIX_SRC"
             sudo mkdir -p "$IPU_BRIDGE_FIX_SRC"
             sudo cp -a "$SCRIPT_DIR/ipu-bridge-fix/"* "$IPU_BRIDGE_FIX_SRC/"
+            # cp -a keeps the user's ownership and mode bits; only root may write a tree root builds
+            sudo chown -R root:root "$IPU_BRIDGE_FIX_SRC"
+            sudo chmod -R go-w "$IPU_BRIDGE_FIX_SRC"
 
             # Secure Boot handling for Fedora (reuse key from step 6 if already set up)
             if [[ "$DISTRO" == "fedora" ]] && mokutil --sb-state 2>/dev/null | grep -q "SecureBoot enabled"; then
