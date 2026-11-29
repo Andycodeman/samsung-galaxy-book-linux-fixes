@@ -31,7 +31,8 @@ Samsung Galaxy Book4 laptops using **MAX98390 speaker amplifiers** have no audio
 - Samsung Galaxy Book5 Pro — Speaker fix works, mic continues to work (community-confirmed)
 - Samsung Galaxy Book4 Pro (NP940XGK, subsystem 0x144dca07) — Zorin OS 18.1, Kernel 6.17.0-23-generic (community-confirmed, [#53](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/53))
 - Samsung Galaxy Book2 Pro SE (NP950XGK-KA2FR, subsystem 0x144dc896) — Ubuntu 26.04, Kernel 7.0.0-42-generic, internal mic still works (community-confirmed, [#137](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/137))
-- Samsung Galaxy Book4 Pro 16" (NP960XGK-KG1FR, subsystem 0x144dc890) — Ubuntu 26.10, Kernel 7.3.0-11-generic, Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890) and strict mode: all four amps, suspend/resume (community-confirmed, [#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160))
+- Samsung Galaxy Book4 Pro 16" (NP960XGK-KG1FR, subsystem 0x144dc890) — Ubuntu 26.10, Kernel 7.3.0-11-generic, Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890-book5-pro-16-144dc1dd) and strict mode: all four amps, suspend/resume (community-confirmed, [#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160))
+- Samsung Galaxy Book5 Pro 16" (NP960XHA-KG2IT, subsystem 0x144dc1dd) — Ubuntu 26.04.1 (dracut), Kernel 7.0.0-44-generic, Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890-book5-pro-16-144dc1dd) from `ADIAmpDriver.sys` 1.0.0.92: all four amps (community-confirmed)
 
 The upstream PR was also reported working on Galaxy Book4 Pro, Pro 360, and Pro 16-inch by other users — this fix should work on those models too.
 
@@ -263,9 +264,9 @@ On Windows, Samsung's audio stack applies multiple layers of DSP (Digital Signal
 
 This fix provides the **raw hardware driver only** — it gets the speakers working, but none of the Windows audio processing exists on Linux. Additionally, the built-in DSM (Dynamic Speaker Management) firmware in this package was extracted from a **Google Redrix Chromebook** (which uses the same MAX98390 amps), not from Samsung's Windows driver, so the default tuning parameters are optimized for a different speaker enclosure.
 
-### Optional: Native per-amp tables (Galaxy Book4 Ultra `144d:c1d8`, Book4 Pro 16" `144d:c890`)
+### Optional: Native per-amp tables (Galaxy Book4 Ultra `144d:c1d8`, Book4 Pro 16" `144d:c890`, Book5 Pro 16" `144d:c1dd`)
 
-If you have a dual-boot setup or a copy of your Windows partition, you can build `/lib/firmware/max98390-galaxybook.bin` locally from your own Windows amp driver (`ADIAmpDriver.sys` v1.0.0.44). Nothing from the Windows driver is redistributed here. The Windows driver carries a table set per laptop and picks one from the codec's subsystem ID ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)), and so does the script. Supported so far:
+If you have a dual-boot setup or a copy of your Windows partition, you can build `/lib/firmware/max98390-galaxybook.bin` locally from your own Windows amp driver (`ADIAmpDriver.sys` v1.0.0.44 on the Book4, v1.0.0.92 on the Book5 Pro 16"; the version is the `DriverVer` line of `ADIAmpDriver.inf` next to it). Nothing from the Windows driver is redistributed here. The Windows driver carries a table set per laptop and picks one from the codec's subsystem ID ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)), and so does the script. Supported so far:
 
 | Laptop | Codec `Subsystem Id` | Verified `ADIAmpDriver.sys` SHA-256 | Tested on the laptop |
 |---|---|---|---|
@@ -273,6 +274,9 @@ If you have a dual-boot setup or a copy of your Windows partition, you can build
 | Galaxy Book4 Pro 16" (`NP960XGK`) | `0x144dc890` | `95b7e636…` | yes ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)) |
 | Galaxy Book4 Pro 14" (`NP940XGK`) | `0x144dca07` | `95b7e636…` | **not yet**, needs `--unconfirmed` |
 | Galaxy Book4 Pro 360 (`NP960QGK`) | `0x144dc892` | `95b7e636…` | **not yet**, needs `--unconfirmed` |
+| Galaxy Book5 Pro 16" (`NP960XHA`) | `0x144dc1dd` | `2e86656b…` (v1.0.0.92) | yes |
+
+Driver v1.0.0.92 carries table sets for 14 codecs, Book5 models included, and its tables have one register fewer than v1.0.0.44's: 34 per woofer amp and 16 per tweeter amp. Only the Book5 Pro 16" set is enabled so far; the other v1.0.0.92 sets will be added as owners of those laptops test them.
 
 The script reads your codec `Subsystem Id` from `/proc/asound` and refuses to run on any other codec. Pass `--subsystem 0x144dc890` (or another ID from the table) to build on another machine. The old `--force` still means `--subsystem 0x144dc1d8`. It also checks each candidate `.sys` against the SHA-256s verified for your codec and refuses unknown files instead of guessing offsets. The Book2 Pro SE (`0x144dc896`) has a 2-amp table set in the driver, which isn't supported yet. If yours is refused, please open an issue with the script's output.
 
@@ -306,7 +310,7 @@ sudo reboot
 
 > **NixOS users:** Place `max98390-galaxybook.bin` in a derivation under `hardware.firmware` (under `lib/firmware/max98390-galaxybook.bin`) rather than copying to `/lib/firmware/`.
 
-Check `dmesg | grep -i max98390` after rebooting — it should log `using Windows amp tables: 35 registers, 95 DSM words` on `0x38`/`0x39` and `17 registers, 40 DSM words` on `0x3c`/`0x3d`. If `/lib/firmware/max98390-galaxybook.bin` is not present (or if you pass `windows_tuning=0` to `snd-hda-scodec-max98390`), the driver falls back to the built-in Redrix DSM tables.
+Check `dmesg | grep -i max98390` after rebooting — it should log `using Windows amp tables: 35 registers, 95 DSM words` on `0x38`/`0x39` and `17 registers, 40 DSM words` on `0x3c`/`0x3d` (with tables from driver v1.0.0.92: `34 registers, 95 DSM words` and `16 registers, 40 DSM words`). If `/lib/firmware/max98390-galaxybook.bin` is not present (or if you pass `windows_tuning=0` to `snd-hda-scodec-max98390`), the driver falls back to the built-in Redrix DSM tables.
 
 > **Installed before v0.3.115 on Fedora, Ubuntu 26.04+ or another dracut distro?** Re-run `sudo ./install.sh` and reboot. Older installs let dracut copy the modules into the initramfs, so the first amp (`0x38`) started before `/lib/firmware` was reachable and quietly fell back to the built-in tuning (or stayed off in strict mode) while the other three used the Windows tables ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)). The tell is `using Windows amp tables` on only three amps in `dmesg`. The installer now keeps the modules out of the initramfs, so the file never needs to be copied into it, and rebuilding the file only needs a reboot.
 

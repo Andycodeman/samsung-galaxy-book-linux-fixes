@@ -29,3 +29,7 @@ camera-relay/camera-relay-monitor
 .octoally-pro/
 # OctoAlly-generated agents manifest
 AGENTS.md
+
+# Python bytecode
+__pycache__/
+*.pyc
