@@ -1,0 +1,58 @@
+libcamera: shaders: bayer_unpacked: Sample at texel centres
+
+When the requested output is smaller than the native output size, the
+GPU debayer scales the picture, so the interpolated texture coordinates
+no longer fall on texel centres. The shader takes the Bayer phase from
+floor(center.zw), while the GL_NEAREST sampler rounds the fetch to the
+nearest texel. Where the coordinate drifts close to a texel edge the two
+pick different pixels, and the whole line is demosaiced with the wrong
+colour pattern.
+
+On the OV02E10 (unpacked SGRBG10, 1928x1088 in, 1920x1080 out) rows 240
+and 720 and columns 720 and 1201 come out with a magenta or blue line in
+every frame. The raw frames and the CPU debayer are clean.
+
+Move every fetch to the centre of the pixel floor(center.zw) selects.
+Applies to libcamera 0.7.2, 0.8.0 and master; build-patched-libcamera.sh
+applies it whenever the source has the GPU debayer (step 4f).
+
+--- a/src/libcamera/shaders/bayer_unpacked.frag
++++ b/src/libcamera/shaders/bayer_unpacked.frag
+@@ -24,6 +24,8 @@
+ varying vec4            center;
+ varying vec4            yCoord;
+ varying vec4            xCoord;
++uniform vec2            tex_size;
++uniform float           stride_factor;
+ uniform vec3            awb;
+ uniform mat3            ccm;
+ uniform vec3            blacklevel;
+@@ -42,14 +44,25 @@
+ void main(void) {
+     vec3 rgb;
+ 
++    /*
++     * When the output is scaled, center.xy doesn't fall on a texel centre.
++     * The GL_NEAREST sampler then picks whichever texel is closest, while
++     * the Bayer phase below comes from floor(center.zw). Where the
++     * coordinate lands near a texel edge the two can disagree, and the
++     * whole line or column is demosaiced with the wrong colour pattern.
++     * Move every fetch to the centre of the pixel floor(center.zw) selects.
++     */
++    vec2 snap = (floor(center.zw) + 0.5 - center.zw) *
++                vec2(stride_factor, 1.0) / tex_size;
++
+     #if defined(RAW10P)
+     #define pixel(p) p.r / 4.0 + p.g * 64.0
+-    #define fetch(x, y) pixel(texture2D(tex_y, vec2(x, y)))
++    #define fetch(x, y) pixel(texture2D(tex_y, vec2(x, y) + snap))
+     #elif defined(RAW12P)
+     #define pixel(p) p.r / 16.0 + p.g * 16.0
+-    #define fetch(x, y) pixel(texture2D(tex_y, vec2(x, y)))
++    #define fetch(x, y) pixel(texture2D(tex_y, vec2(x, y) + snap))
+     #else
+-    #define fetch(x, y) texture2D(tex_y, vec2(x, y)).r
++    #define fetch(x, y) texture2D(tex_y, vec2(x, y) + snap).r
+     #endif
+ 
+     float C = fetch(center.x, center.y); // ( 0, 0)

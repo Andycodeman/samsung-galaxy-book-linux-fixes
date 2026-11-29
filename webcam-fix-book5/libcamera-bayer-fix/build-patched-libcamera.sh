@@ -1141,6 +1141,23 @@ if [[ "$SWISP_SRC_VER" == "0.8.0" && "$LIBCAMERA_GIT_TAG" != "master" && "$USE_F
     echo ""
 fi
 
+# Step 4f: any libcamera with the GPU debayer (0.7+) — gpu-debayer-texel-centre.patch.
+# When the output is smaller than the native size (1920x1080 from the OV02E10's
+# 1928x1088) the unpacked-Bayer shader scales, and a few rows and columns come
+# out as magenta or blue lines (rows 240 and 720, columns 720 and 1201). The
+# shader is built into libcamera.so, so libraries-only installs get it too.
+UNPACKED_FRAG="$BUILD_DIR/libcamera/src/libcamera/shaders/bayer_unpacked.frag"
+if [[ -f "$UNPACKED_FRAG" && -f "$SCRIPT_DIR/gpu-debayer-texel-centre.patch" ]]; then
+    if grep -q 'vec2 snap' "$UNPACKED_FRAG"; then
+        info "GPU debayer already samples at texel centres — skipping gpu-debayer-texel-centre.patch."
+    elif (cd "$BUILD_DIR/libcamera" && git apply "$SCRIPT_DIR/gpu-debayer-texel-centre.patch"); then
+        ok "gpu-debayer-texel-centre.patch applied."
+    else
+        warn "gpu-debayer-texel-centre.patch did not apply — building without it."
+    fi
+    echo ""
+fi
+
 # Step 5: Verify patch
 info "Verifying patch..."
 if grep -qE 'ispFormat|inputBayer\.order' "$BUILD_DIR/libcamera/src/libcamera/pipeline/simple/simple.cpp"; then
