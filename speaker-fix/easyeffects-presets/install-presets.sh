@@ -20,6 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PRESETS=(
     GalaxyBook-Speakers-Warm.json
     GalaxyBook-Speakers-Warm-Loud.json
+    GalaxyBook-Speakers-Warm-Louder.json
     GalaxyBook-Speakers-Clear.json
     GalaxyBook-Speakers-Clear-Loud.json
     GalaxyBook-Headphones.json

@@ -6,7 +6,70 @@ DKMS_VER="1.0"
 SRC_DIR="/usr/src/${DKMS_NAME}-${DKMS_VER}"
 
 FORCE=false
-[ "$1" = "--force" ] && FORCE=true
+WINDOWS_MNT=""
+EXTRACT_ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --force) FORCE=true ;;
+        --windows)
+            [ -n "${2:-}" ] || { echo "ERROR: --windows needs the Windows partition's mount point" >&2; exit 1; }
+            WINDOWS_MNT="$2"; shift ;;
+        --windows=*) WINDOWS_MNT="${1#--windows=}" ;;
+        --unconfirmed) EXTRACT_ARGS+=(--unconfirmed) ;;
+        *) echo "ERROR: unknown option: $1 (use --force, --windows <mount point>, --unconfirmed)" >&2; exit 1 ;;
+    esac
+    shift
+done
+
+# Optional: build /lib/firmware/max98390-galaxybook.bin from the user's own
+# Windows amp driver (see README, "Native per-amp tables"). Checked up front so
+# a wrong path fails before anything is installed.
+ADI_SYS=()
+if [ -n "$WINDOWS_MNT" ]; then
+    WINDOWS_MNT="${WINDOWS_MNT%/}"
+    # Windows ignores case in file names and Linux doesn't, so match names
+    # case-insensitively (System32 vs system32, ADIAmpDriver.sys vs adiampdriver.sys).
+    SYS32=$(find "$WINDOWS_MNT" -mindepth 2 -maxdepth 2 -type d -ipath "$WINDOWS_MNT/windows/system32" -print -quit 2>/dev/null || true)
+    if [ -z "$SYS32" ]; then
+        echo "ERROR: $WINDOWS_MNT doesn't look like a Windows partition (no Windows/System32 folder)." >&2
+        echo "       Is it mounted there? Open the drive in your file manager, or e.g." >&2
+        echo "       sudo mount -o ro /dev/nvme0n1p3 /mnt/windows" >&2
+        exit 1
+    fi
+    # The copy in System32\drivers is the one Windows loads; the DriverStore may
+    # also hold older copies. The extractor picks the first verified one.
+    while IFS= read -r -d '' f; do ADI_SYS+=("$f"); done < <(
+        find "$SYS32" -mindepth 2 -maxdepth 2 -type f -ipath "$SYS32/drivers/adiampdriver.sys" -print0 2>/dev/null
+        find "$SYS32" -mindepth 4 -maxdepth 4 -type f \
+            -ipath "$SYS32/driverstore/filerepository/adiampdriver.inf_amd64_*/adiampdriver.sys" -print0 2>/dev/null | sort -z
+    )
+    if [ ${#ADI_SYS[@]} -eq 0 ]; then
+        echo "ERROR: found Windows at $WINDOWS_MNT, but not its amp driver (ADIAmpDriver.sys)." >&2
+        echo "       Without it the Windows speaker tuning can't be built. Look for it with:" >&2
+        echo "           find \"$SYS32\" -iname 'adiampdriver*'" >&2
+        echo "       To install with the built-in tuning instead, run sudo ./install.sh without --windows." >&2
+        exit 1
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "ERROR: --windows needs python3 to read the Windows driver." >&2
+        exit 1
+    fi
+    # Build the file now, before anything is installed, so an unsupported laptop
+    # or driver stops here instead of a warning at the end that's easy to miss.
+    echo "Building the Windows amp tables from $WINDOWS_MNT..."
+    FW_TMP=$(mktemp -d)
+    trap 'rm -rf "$FW_TMP"' EXIT
+    if ! python3 "$(cd "$(dirname "$0")" && pwd)/extract_adi_tables.py" "${EXTRACT_ARGS[@]}" \
+            -o "$FW_TMP/max98390-galaxybook.bin" "${ADI_SYS[@]}"; then
+        echo "ERROR: could not build the Windows amp tables (see the message above). Nothing was installed." >&2
+        echo "       To install with the built-in tuning instead, run sudo ./install.sh without --windows." >&2
+        exit 1
+    fi
+    echo ""
+elif [ ${#EXTRACT_ARGS[@]} -gt 0 ]; then
+    echo "ERROR: --unconfirmed only applies together with --windows <mount point>" >&2
+    exit 1
+fi
 
 echo "=== MAX98390 HDA Speaker Driver Installer ==="
 echo "Samsung Galaxy Book4 Ultra (and similar)"
@@ -369,6 +432,12 @@ EOF
     else
         echo "NOTE: both dracut and mkinitcpio are installed. If dracut builds your initramfs, run 'sudo dracut --force --regenerate-all'."
     fi
+fi
+
+if [ -n "$WINDOWS_MNT" ]; then
+    install -m 644 "$FW_TMP/max98390-galaxybook.bin" /lib/firmware/
+    echo ""
+    echo "✓ Installed /lib/firmware/max98390-galaxybook.bin (your laptop's Windows speaker tuning)"
 fi
 
 echo ""
