@@ -500,7 +500,7 @@ Verified in containers:
 
 ## Status
 
-CLOSED 2026-11-29. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix a426048 released v0.3.115 and CONFIRMED on hardware (7254314649); source-mode hardening released v0.3.117.
+CLOSED 2026-11-29. Pro 16" CONFIRMED on hardware (README tested lists updated). Initramfs fix a426048 released v0.3.115 and CONFIRMED on hardware (7254314649); source-mode hardening released v0.3.117; thank-you + close reply 7254387210.
 
 ## Round 5 — v0.3.115 confirmed on hardware (7254314649)
 
