@@ -591,20 +591,27 @@ if m:
         f'{inner_indent} * (confirmed on 940XHA/960XHA). bayerOrder() XORs both flip bits,\n'
         f'{inner_indent} * which is wrong once VFlip is in the composed transform (e.g.\n'
         f'{inner_indent} * a Rot180 mounting correction) — XOR only the HFlip bit there.\n'
+        f'{inner_indent} * A driver fixed to keep the Bayer order constant under flips\n'
+        f'{inner_indent} * drops V4L2_CTRL_FLAG_MODIFY_LAYOUT; bayerOrder() then ignores\n'
+        f'{inner_indent} * the transform, and the order is left alone.\n'
         f'{inner_indent} * Set LIBCAMERA_BAYER_ORDER=0..3 to force BGGR/GBRG/GRBG/RGGB.\n'
         f'{inner_indent} */\n'
         f'{inner_indent}BayerFormat cfgBayer = BayerFormat::fromPixelFormat(pipeConfig->captureFormat);\n'
         f'{inner_indent}if (cfgBayer.isValid()) {{\n'
         f'{inner_indent}\tBayerFormat::Order origOrder = cfgBayer.order;\n'
+        f'{inner_indent}\tbool flipsMoveBayer =\n'
+        f'{inner_indent}\t\tdata->sensor_->bayerOrder(Transform::HFlip) !=\n'
+        f'{inner_indent}\t\tdata->sensor_->bayerOrder(Transform::Identity);\n'
         f'{inner_indent}\tconst char *bayerEnv = std::getenv("LIBCAMERA_BAYER_ORDER");\n'
         f'{inner_indent}\tif (bayerEnv) {{\n'
         f'{inner_indent}\t\tint bo = std::atoi(bayerEnv);\n'
         f'{inner_indent}\t\tif (bo >= 0 && bo <= 3)\n'
         f'{inner_indent}\t\t\tcfgBayer.order = static_cast<BayerFormat::Order>(bo);\n'
         f'{inner_indent}\t}} else if (data->sensor_->model() == "ov02e10") {{\n'
-        f'{inner_indent}\t\tcfgBayer.order = static_cast<BayerFormat::Order>(\n'
-        f'{inner_indent}\t\t\tstatic_cast<int>(origOrder) ^\n'
-        f'{inner_indent}\t\t\t(static_cast<int>(config->combinedTransform()) & 1));\n'
+        f'{inner_indent}\t\tif (flipsMoveBayer)\n'
+        f'{inner_indent}\t\t\tcfgBayer.order = static_cast<BayerFormat::Order>(\n'
+        f'{inner_indent}\t\t\t\tstatic_cast<int>(origOrder) ^\n'
+        f'{inner_indent}\t\t\t\t(static_cast<int>(config->combinedTransform()) & 1));\n'
         f'{inner_indent}\t}} else {{\n'
         f'{inner_indent}\t\tcfgBayer.order = data->sensor_->bayerOrder(config->combinedTransform());\n'
         f'{inner_indent}\t}}\n'
@@ -615,7 +622,8 @@ if m:
         f'{inner_indent}\t\t<< " origOrder=" << static_cast<int>(origOrder)\n'
         f'{inner_indent}\t\t<< " newOrder=" << static_cast<int>(cfgBayer.order)\n'
         f'{inner_indent}\t\t<< " model=" << data->sensor_->model()\n'
-        f'{inner_indent}\t\t<< " override=" << (bayerEnv ? bayerEnv : "auto");\n'
+        f'{inner_indent}\t\t<< " override=" << (bayerEnv ? bayerEnv : "auto")\n'
+        f'{inner_indent}\t\t<< " modifyLayout=" << flipsMoveBayer;\n'
         f'{inner_indent}}} else {{\n'
         f'{inner_indent}\tispFormat = videoFormat;\n'
         f'{inner_indent}}}\n'
@@ -674,17 +682,23 @@ if not patched:
             f'{indent} * bayerOrder() uses standard CFA XOR (HFlip=bit0, VFlip=bit1) but\n'
             f'{indent} * OV02E10 only shifts the bayer pattern for HFlip, not VFlip.\n'
             f'{indent} * We XOR the native order with just the HFlip component (bit 0).\n'
+            f'{indent} * A driver fixed to keep the Bayer order constant under flips\n'
+            f'{indent} * drops MODIFY_LAYOUT (bayerOrder() then ignores the transform),\n'
+            f'{indent} * and the order is left alone.\n'
             f'{indent} * Set LIBCAMERA_BAYER_ORDER=0..3 to manually override (BGGR/GBRG/GRBG/RGGB).\n'
             f'{indent} */\n'
             f'{indent}BayerFormat inputBayer = BayerFormat::fromPixelFormat(pipeConfig->captureFormat);\n'
             f'{indent}if (inputBayer.isValid()) {{\n'
             f'{indent}\tBayerFormat::Order origOrder = inputBayer.order;\n'
+            f'{indent}\tbool flipsMoveBayer =\n'
+            f'{indent}\t\tdata->sensor_->bayerOrder(Transform::HFlip) !=\n'
+            f'{indent}\t\tdata->sensor_->bayerOrder(Transform::Identity);\n'
             f'{indent}\tconst char *bayerEnv = std::getenv("LIBCAMERA_BAYER_ORDER");\n'
             f'{indent}\tif (bayerEnv) {{\n'
             f'{indent}\t\tint bo = std::atoi(bayerEnv);\n'
             f'{indent}\t\tif (bo >= 0 && bo <= 3)\n'
             f'{indent}\t\t\tinputBayer.order = static_cast<BayerFormat::Order>(bo);\n'
-            f'{indent}\t}} else {{\n'
+            f'{indent}\t}} else if (flipsMoveBayer) {{\n'
             f'{indent}\t\t/* OV02E10: HFlip shifts bayer by 1 in X, VFlip does not\n'
             f'{indent}\t\t * shift (even readout window height). Only XOR with bit 0\n'
             f'{indent}\t\t * of the transform (HFlip component). */\n'
@@ -699,7 +713,8 @@ if not patched:
             f'{indent}\t\t<< " newOrder=" << static_cast<int>(inputBayer.order)\n'
             f'{indent}\t\t<< " origFmt=" << pipeConfig->captureFormat\n'
             f'{indent}\t\t<< " newFmt=" << inputBayer.toPixelFormat()\n'
-            f'{indent}\t\t<< " override=" << (bayerEnv ? bayerEnv : "auto");\n'
+            f'{indent}\t\t<< " override=" << (bayerEnv ? bayerEnv : "auto")\n'
+            f'{indent}\t\t<< " modifyLayout=" << flipsMoveBayer;\n'
             f'{indent}\tinputCfg.pixelFormat = inputBayer.toPixelFormat();\n'
             f'{indent}}} else {{\n'
             f'{indent}\tinputCfg.pixelFormat = pipeConfig->captureFormat;\n'
@@ -1123,6 +1138,23 @@ if [[ "$SWISP_SRC_VER" == "0.8.0" && "$LIBCAMERA_GIT_TAG" != "master" && "$USE_F
             warn "$softisp_patch did not apply — building without it."
         fi
     done
+    echo ""
+fi
+
+# Step 4f: any libcamera with the GPU debayer (0.7+) — gpu-debayer-texel-centre.patch.
+# When the output is smaller than the native size (1920x1080 from the OV02E10's
+# 1928x1088) the unpacked-Bayer shader scales, and a few rows and columns come
+# out as magenta or blue lines (rows 240 and 720, columns 720 and 1201). The
+# shader is built into libcamera.so, so libraries-only installs get it too.
+UNPACKED_FRAG="$BUILD_DIR/libcamera/src/libcamera/shaders/bayer_unpacked.frag"
+if [[ -f "$UNPACKED_FRAG" && -f "$SCRIPT_DIR/gpu-debayer-texel-centre.patch" ]]; then
+    if grep -q 'vec2 snap' "$UNPACKED_FRAG"; then
+        info "GPU debayer already samples at texel centres — skipping gpu-debayer-texel-centre.patch."
+    elif (cd "$BUILD_DIR/libcamera" && git apply "$SCRIPT_DIR/gpu-debayer-texel-centre.patch"); then
+        ok "gpu-debayer-texel-centre.patch applied."
+    else
+        warn "gpu-debayer-texel-centre.patch did not apply — building without it."
+    fi
     echo ""
 fi
 

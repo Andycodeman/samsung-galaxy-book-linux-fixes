@@ -38,7 +38,7 @@
  	if (orientation != requestedOrientation)
  		status = Adjusted;
  
-@@ -1525,8 +1549,35 @@
+@@ -1525,8 +1549,43 @@
  
  	/* Configure the video node, taking into account any Bayer pattern change. */
  	V4L2PixelFormat videoFormat;
@@ -57,16 +57,24 @@
 +			 * OV02E10 only shifts its physical bayer readout for
 +			 * HFlip, not VFlip (confirmed on 940XHA/960XHA
 +			 * hardware). data->sensor_->bayerOrder() XORs both
-+			 * flip bits unconditionally, which is wrong here once
-+			 * VFlip is part of the composed transform (e.g. under
-+			 * a Rot180 mounting correction) — XOR only the HFlip
-+			 * bit for this sensor instead.
++			 * flip bits, which is wrong here once VFlip is part
++			 * of the composed transform (e.g. under a Rot180
++			 * mounting correction) — XOR only the HFlip bit for
++			 * this sensor instead.
++			 *
++			 * A driver fixed to keep the Bayer order constant
++			 * under flips drops V4L2_CTRL_FLAG_MODIFY_LAYOUT;
++			 * bayerOrder() then ignores the transform, and the
++			 * order is left alone.
 +			 */
-+			if (data->sensor_->model() == "ov02e10")
-+				cfgBayer.order = static_cast<BayerFormat::Order>(
-+					cfgBayer.order ^ (static_cast<int>(config->combinedTransform()) & 1));
-+			else
++			if (data->sensor_->model() == "ov02e10") {
++				if (data->sensor_->bayerOrder(Transform::HFlip) !=
++				    data->sensor_->bayerOrder(Transform::Identity))
++					cfgBayer.order = static_cast<BayerFormat::Order>(
++						cfgBayer.order ^ (static_cast<int>(config->combinedTransform()) & 1));
++			} else {
 +				cfgBayer.order = data->sensor_->bayerOrder(config->combinedTransform());
++			}
 +			ispFormat = cfgBayer.toV4L2PixelFormat();
 +		} else {
 +			ispFormat = videoFormat;
@@ -74,7 +82,7 @@
  	} else {
  		/*
  		 * Bayer pattern has changed because of the transform that was applied on
-@@ -1536,6 +1587,7 @@
+@@ -1536,6 +1595,7 @@
  		BayerFormat cfgBayer = BayerFormat::fromPixelFormat(pipeConfig->captureFormat);
  		cfgBayer.order = data->sensor_->bayerOrder(config->combinedTransform());
  		videoFormat = cfgBayer.toV4L2PixelFormat();
@@ -82,7 +90,7 @@
  	}
  
  	V4L2DeviceFormat captureFormat;
-@@ -1583,7 +1635,7 @@
+@@ -1583,7 +1643,7 @@
  		return 0;
  
  	StreamConfiguration inputCfg;

@@ -141,6 +141,8 @@ algorithms:
       # units for this sensor, which run 1.35x long (the OV02E10 driver reports
       # a 144 MHz pixel rate, but the sensor runs about 40.6 fps at the default
       # frame length): 66666 is a real 48.8 ms frame, about 20 fps at worst.
+      # The ov02e10-lownoise-fix DKMS driver reports the real line duration,
+      # so with it 66666 is a real 66.7 ms frame, about 15 fps at worst.
       # The stages keep the full frame rate until the gain reaches 12x.
       maxFrameDuration: 66666
       AeExposureMode:
