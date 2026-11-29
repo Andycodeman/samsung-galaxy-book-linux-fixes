@@ -9,8 +9,14 @@
 // max98390-galaxybook.bin from the user's own ADIAmpDriver.sys. When the file
 // is missing this code does nothing and the built-in DSM blobs are used.
 //
+// Version 2 files also carry the codec subsystem ID they were built for. The
+// tables are applied at probe, which can be before the Realtek codec is up, so
+// the ID is compared with the audio controller's PCI subsystem ID instead (the
+// two match on these laptops). A file built for another model is ignored.
+//
 
 #include <linux/firmware.h>
+#include <linux/pci.h>
 #include <linux/delay.h>
 #include <linux/regmap.h>
 #include <linux/unaligned.h>
@@ -29,13 +35,24 @@ static int m98w_parse(struct max98390_hda_priv *priv, const struct firmware *fw)
 	const u8 *p = fw->data, *end = fw->data + fw->size;
 	const u8 *dsm_tbl[M98W_MAX_DSM];
 	u16 dsm_n[M98W_MAX_DSM];
-	u16 n_amps, n_dsm, n;
+	u16 version, n_amps, n_dsm, n;
 	int i, idx = priv->index;
 
-	if (fw->size < 8 || memcmp(p, "M98W", 4) || get_unaligned_le16(p + 4) != 1)
+	if (fw->size < 8 || memcmp(p, "M98W", 4))
 		return -EINVAL;
+	version = get_unaligned_le16(p + 4);
 	n_amps = get_unaligned_le16(p + 6);
 	p += 8;
+	if (version == 2) {
+		if (end - p < 4)
+			return -EINVAL;
+		priv->win_codec_id = get_unaligned_le32(p);
+		p += 4;
+	} else if (version == 1) {
+		priv->win_codec_id = 0;
+	} else {
+		return -EINVAL;
+	}
 	if (n_amps > M98W_MAX_AMPS || idx < 0 || idx >= n_amps)
 		return -EINVAL;
 
@@ -78,9 +95,33 @@ static int m98w_parse(struct max98390_hda_priv *priv, const struct firmware *fw)
 	return 0;
 }
 
+/*
+ * Subsystem ID of the PCI audio controller (HDA or SOF, multimedia class),
+ * as vendor << 16 | device, e.g. 0x144dca08. 0 if none is found.
+ */
+static u32 m98w_platform_subsystem_id(void)
+{
+	struct pci_dev *pdev = NULL;
+	u32 id = 0;
+
+	for_each_pci_dev(pdev) {
+		if ((pdev->class >> 16) != PCI_BASE_CLASS_MULTIMEDIA)
+			continue;
+		if (((pdev->class >> 8) & 0xff) != 0x01 && ((pdev->class >> 8) & 0xff) != 0x03)
+			continue;
+		if (!pdev->subsystem_vendor)
+			continue;
+		id = (u32)pdev->subsystem_vendor << 16 | pdev->subsystem_device;
+		pci_dev_put(pdev);
+		break;
+	}
+	return id;
+}
+
 int max98390_windows_load(struct max98390_hda_priv *priv)
 {
 	const struct firmware *fw;
+	u32 platform_id;
 	int ret;
 
 	ret = firmware_request_nowarn(&fw, M98W_FW_NAME, priv->dev);
@@ -95,9 +136,27 @@ int max98390_windows_load(struct max98390_hda_priv *priv)
 		return ret;
 	}
 
+	platform_id = m98w_platform_subsystem_id();
+	if (priv->win_codec_id && platform_id && priv->win_codec_id != platform_id) {
+		dev_err(priv->dev,
+			"%s was built for codec %08x, but this laptop is %08x: ignoring it (rebuild it from this laptop's own Windows driver)\n",
+			M98W_FW_NAME, priv->win_codec_id, platform_id);
+		release_firmware(fw);
+		priv->win_regs = priv->win_dsm = NULL;
+		return -ENODEV;
+	}
+
 	priv->win_fw = fw;
 	dev_info(priv->dev, "using Windows amp tables: %u registers, %u DSM words\n",
 		 priv->win_nregs, priv->win_ndsm);
+	if (!priv->win_codec_id)
+		dev_info(priv->dev,
+			 "%s has no codec ID (older extract_adi_tables.py), model not checked\n",
+			 M98W_FW_NAME);
+	else if (!platform_id)
+		dev_info(priv->dev,
+			 "could not read this laptop's audio subsystem ID, codec %08x not checked\n",
+			 priv->win_codec_id);
 	return 0;
 }
 
