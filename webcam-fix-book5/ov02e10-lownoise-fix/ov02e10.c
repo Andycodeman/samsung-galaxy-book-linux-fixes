@@ -30,10 +30,15 @@ devm_v4l2_sensor_clk_get(struct device *dev, const char *id)
 #endif
 
 #define OV02E10_LINK_FREQ_360MHZ	360000000ULL
-#define OV02E10_SCLK			36000000LL
+/*
+ * Sensor clock. A line of HTS 534 lasts 10.954 us, measured from the frame
+ * period at several vertical blanking values: 534 / 10.954 us = 48.75 MHz.
+ * A line is 4 pixels per HTS unit, which gives a pixel rate of 195 MHz.
+ */
+#define OV02E10_SCLK			48750000LL
+#define OV02E10_PIXELS_PER_HTS		4
 #define OV02E10_MCLK			19200000
 #define OV02E10_DATA_LANES		2
-#define OV02E10_RGB_DEPTH		10
 
 #define OV02E10_REG_PAGE_FLAG		CCI_REG8(0xfd)
 #define OV02E10_PAGE_0			0x0
@@ -70,7 +75,8 @@ devm_v4l2_sensor_clk_get(struct device *dev, const char *id)
 /* Exposure controls from sensor */
 #define OV02E10_REG_EXPOSURE		CCI_REG16(0x03)
 #define OV02E10_EXPOSURE_MIN		1
-#define OV02E10_EXPOSURE_MAX_MARGIN	2
+/* The frame is stretched to exposure + 5 lines when the exposure exceeds it */
+#define OV02E10_EXPOSURE_MAX_MARGIN	5
 #define OV02E10_EXPOSURE_STEP		1
 
 /* Analog gain controls from sensor */
@@ -109,7 +115,7 @@ struct reg_sequence_list {
  * maximum gain (15.5x) because it has already run out of exposure time, so the
  * FPN gets amplified fifteen-fold.
  *
- * Exposure is capped at vts_def - 2 = 2243 lines. Nothing in userspace can lift
+ * Exposure is capped at vts_def - 5 = 2240 lines. Nothing in userspace can lift
  * that: libcamera's simple pipeline never touches V4L2_CID_VBLANK and has no
  * frame-duration control, the soft IPA caches exposureMax at configure() time,
  * and this driver resets VBLANK to the mode default on every set_fmt — which is
@@ -380,22 +386,18 @@ static inline struct ov02e10 *to_ov02e10(struct v4l2_subdev *subdev)
 	return container_of(subdev, struct ov02e10, sd);
 }
 
-static u64 to_pixel_rate(u32 f_index)
+/*
+ * The rate pixels are read from the array, which sets the line and frame
+ * timing. The CSI-2 bus rate is described by the link frequency instead.
+ */
+static u64 to_pixel_rate(void)
 {
-	u64 pixel_rate = link_freq_menu_items[f_index] * 2 * OV02E10_DATA_LANES;
-
-	do_div(pixel_rate, OV02E10_RGB_DEPTH);
-
-	return pixel_rate;
+	return OV02E10_SCLK * OV02E10_PIXELS_PER_HTS;
 }
 
-static u64 to_pixels_per_line(u32 hts, u32 f_index)
+static u32 to_pixels_per_line(u32 hts)
 {
-	u64 ppl = hts * to_pixel_rate(f_index);
-
-	do_div(ppl, OV02E10_SCLK);
-
-	return ppl;
+	return hts * OV02E10_PIXELS_PER_HTS;
 }
 
 static void ov02e10_test_pattern(struct ov02e10 *ov02e10, u32 pattern, int *pret)
@@ -513,7 +515,7 @@ static int ov02e10_init_controls(struct ov02e10 *ov02e10)
 	if (ov02e10->link_freq)
 		ov02e10->link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
-	pixel_rate = to_pixel_rate(ov02e10->link_freq_index);
+	pixel_rate = to_pixel_rate();
 	ov02e10->pixel_rate = v4l2_ctrl_new_std(ctrl_hdlr, &ov02e10_ctrl_ops,
 						V4L2_CID_PIXEL_RATE, 0,
 						pixel_rate, 1, pixel_rate);
@@ -525,7 +527,7 @@ static int ov02e10_init_controls(struct ov02e10 *ov02e10)
 					    V4L2_CID_VBLANK, vblank_min,
 					    vblank_max, 1, vblank_def);
 
-	h_blank = mode->hts - mode->width;
+	h_blank = to_pixels_per_line(mode->hts) - mode->width;
 	ov02e10->hblank = v4l2_ctrl_new_std(ctrl_hdlr, &ov02e10_ctrl_ops,
 					    V4L2_CID_HBLANK, h_blank, h_blank,
 					    1, h_blank);
@@ -736,7 +738,7 @@ static int ov02e10_set_format(struct v4l2_subdev *sd,
 			return ret;
 
 		ret = __v4l2_ctrl_s_ctrl_int64(ov02e10->pixel_rate,
-					       to_pixel_rate(ov02e10->link_freq_index));
+					       to_pixel_rate());
 		if (ret)
 			return ret;
 
@@ -753,7 +755,7 @@ static int ov02e10_set_format(struct v4l2_subdev *sd,
 		if (ret)
 			return ret;
 
-		h_blank = to_pixels_per_line(mode->hts, ov02e10->link_freq_index);
+		h_blank = to_pixels_per_line(mode->hts);
 		h_blank -= mode->width;
 		ret = __v4l2_ctrl_modify_range(ov02e10->hblank, h_blank,
 					       h_blank, 1, h_blank);

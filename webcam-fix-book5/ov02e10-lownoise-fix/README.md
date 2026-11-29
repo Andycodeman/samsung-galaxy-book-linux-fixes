@@ -116,6 +116,32 @@ the frame length themselves: they raised the exposure ceiling, and the sensor
 stretched the frame whenever the exposure needed it. The driver now writes the
 blanking register (`0x05/0x06`), so the frame is `vts` lines long.
 
+## Timing fixes
+
+Besides the low-noise profile, this driver fixes the sensor timing that the
+in-tree driver gets wrong. All of it was measured on a 960XHA from the frame
+period and raw frames:
+
+- **Vertical blanking** goes to the blanking register (`0x05/0x06` on page 1),
+  not to `0x35/0x36`, which only reads back the frame length. `V4L2_CID_VBLANK`
+  and `vts` now set the frame length.
+- **Line duration.** The in-tree driver reports the CSI-2 bus rate (144 MHz) as
+  the pixel rate and assumes a 36 MHz sensor clock, so a line looks like 14.83 us.
+  It is 10.954 us: the sensor clock is 48.75 MHz. This driver reports a 195 MHz
+  pixel rate with the same 2136-pixel line, and HBLANK is 208 from the start
+  instead of negative until the first format is set.
+- **Exposure margin.** The sensor stretches the frame once the exposure is
+  within 5 lines of it, so the maximum exposure is now the frame length minus 5,
+  not minus 2.
+
+With the in-tree driver every time libcamera derives (exposure, frame duration)
+is 1.35x too long; with this driver the times are real. That matters for the
+libcamera 0.8 tuning file, `ov02e10-0.8.yaml`: its `maxFrameDuration: 66666` is
+tuned for the in-tree driver, where it is a real 48.8 ms frame (about 20 fps at
+worst). With this driver it is a real 66.7 ms (about 15 fps at worst), and the
+`AeExposureMode` stages move the same way. Lower `maxFrameDuration` to `48800`
+in the installed tuning file if you want the old floor back.
+
 ## Uninstall
 
 ```bash
