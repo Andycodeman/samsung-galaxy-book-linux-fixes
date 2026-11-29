@@ -54,10 +54,14 @@ devm_v4l2_sensor_clk_get(struct device *dev, const char *id)
 /* Horizontal and vertical flip */
 #define OV02E10_REG_ORIENTATION		CCI_REG8(0x32)
 
-/* vertical-timings from sensor */
-#define OV02E10_REG_VTS			CCI_REG16(0x35)
-#define OV02E10_VTS_DEF			2244
-#define OV02E10_VTS_MIN			2244
+/*
+ * vertical-timings from sensor: the frame is height + REG_VBLANK +
+ * VBLANK_OFFSET lines long, as the read-only total in 0x35/0x36 shows
+ */
+#define OV02E10_REG_VBLANK		CCI_REG16(0x05)
+#define OV02E10_VBLANK_OFFSET		35
+#define OV02E10_VTS_DEF			2245
+#define OV02E10_VTS_MIN			2245
 #define OV02E10_VTS_MAX			0x7fff
 
 /* horizontal-timings from sensor */
@@ -105,7 +109,7 @@ struct reg_sequence_list {
  * maximum gain (15.5x) because it has already run out of exposure time, so the
  * FPN gets amplified fifteen-fold.
  *
- * Exposure is capped at vts_def - 2 = 2242 lines. Nothing in userspace can lift
+ * Exposure is capped at vts_def - 2 = 2243 lines. Nothing in userspace can lift
  * that: libcamera's simple pipeline never touches V4L2_CID_VBLANK and has no
  * frame-duration control, the soft IPA caches exposureMax at configure() time,
  * and this driver resets VBLANK to the mode default on every set_fmt — which is
@@ -115,7 +119,7 @@ struct reg_sequence_list {
  * raises the exposure ceiling, which should let AGC back off the gain — trading
  * frame rate for a cleaner picture.
  *
- * Default 0 = use the mode's value (2244), i.e. stock behaviour, unchanged.
+ * Default 0 = use the mode's value (2245), i.e. stock behaviour, unchanged.
  *
  *   modprobe ov02e10 vts=4488     # ~half the frame rate, ~2x the exposure ceiling
  */
@@ -327,8 +331,8 @@ static const struct ov02e10_mode supported_modes[] = {
 		.width = 1928,
 		.height = 1088,
 		.hts = 534,
-		.vts_def = 2244,
-		.vts_min = 2244,
+		.vts_def = 2245,
+		.vts_min = 2245,
 		.reg_list = {
 			.num_regs = ARRAY_SIZE(mode_1928x1088_30fps_2lane),
 			.regs = mode_1928x1088_30fps_2lane,
@@ -463,8 +467,8 @@ static int ov02e10_set_ctrl(struct v4l2_ctrl *ctrl)
 	case V4L2_CID_VBLANK:
 		cci_write(ov02e10->regmap, OV02E10_REG_PAGE_FLAG,
 			  OV02E10_PAGE_1, &ret);
-		cci_write(ov02e10->regmap, OV02E10_REG_VTS,
-			  ov02e10->cur_mode->height + ctrl->val, &ret);
+		cci_write(ov02e10->regmap, OV02E10_REG_VBLANK,
+			  ctrl->val - OV02E10_VBLANK_OFFSET, &ret);
 		break;
 
 	case V4L2_CID_TEST_PATTERN:
