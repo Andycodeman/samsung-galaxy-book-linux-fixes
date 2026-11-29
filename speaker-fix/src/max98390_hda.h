@@ -38,6 +38,7 @@ struct max98390_hda_priv {
 
 	/* Optional Windows-matching tables (max98390_hda_windows.c) */
 	const struct firmware *win_fw;
+	u32 win_codec_id;	/* codec subsystem ID the file was built for, 0 = not recorded */
 	const u8 *win_regs;
 	u16 win_nregs;
 	const u8 *win_dsm;

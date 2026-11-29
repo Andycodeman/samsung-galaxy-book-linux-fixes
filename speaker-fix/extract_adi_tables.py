@@ -19,11 +19,13 @@ Usage:
     sudo install -m 644 max98390-galaxybook.bin /lib/firmware/
 
 Output format (little endian), parsed by max98390_hda_windows.c:
-    "M98W", u16 version (1), u16 n_amps
+    "M98W", u16 version (2), u16 n_amps, u32 codec subsystem ID (e.g. 0x144dca08)
     n_amps x { u16 n, n x { u16 reg, u16 val } }          per-amp byte registers
     u16 n_dsm, n_dsm x { u16 n, n x { u16 reg, u16 0, u32 val } }   DSM words
     u8 dsm_index[n_amps]                                   which DSM each amp gets
 Amp index follows the I2C address order of the driver: 0x38, 0x39, 0x3C, 0x3D.
+The driver compares the codec ID with this laptop's audio subsystem ID and ignores
+a file built for another model. Version 1 files (no codec ID) still load.
 """
 import argparse
 import glob
@@ -253,7 +255,7 @@ def main():
             if regs.get(reg) != vals[side]:
                 raise SystemExit(f"amp {idx}: {reg:#x}={regs.get(reg)} (expected {vals[side]:#x})")
 
-    blob = bytearray(b"M98W") + struct.pack("<HH", 1, len(amps))
+    blob = bytearray(b"M98W") + struct.pack("<HHI", 2, len(amps), int(sub, 16))
     for t in amps:
         blob += struct.pack("<H", len(t)) + b"".join(struct.pack("<HH", r, v) for r, v in t)
     blob += struct.pack("<H", len(dsms))

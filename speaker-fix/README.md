@@ -279,6 +279,8 @@ sudo ./install.sh --windows /mnt/windows
 
 Use your own mount point, e.g. `/run/media/$USER/<partition>` if your file manager mounted it. The installer builds the file before it installs anything. If the path isn't a Windows partition, Windows has no amp driver, or your laptop or driver isn't in the table below, it stops with a message and changes nothing; run it without `--windows` to install with the built-in tuning. Already installed? Re-running with `--windows` is safe. You only need to do this once, and again only if Windows updates its amp driver.
 
+The file records which laptop it was built for (the codec subsystem ID), and the driver ignores it on any other model, with a `dmesg` line saying so, rather than putting another model's tuning on your amps. Don't copy the file between laptops: build it on each one. Files built by an older `extract_adi_tables.py` have no ID; they still load, and `dmesg` notes that the model wasn't checked. Re-running `install.sh --windows` rebuilds yours with the ID.
+
 The Windows tables are cleaner at high volume but about 4 dB quieter than the built-in tuning, and they don't include Dolby's bass processing. The [`Warm-Louder`](easyeffects-presets/) EasyEffects preset makes up for both.
 
 Supported so far:
