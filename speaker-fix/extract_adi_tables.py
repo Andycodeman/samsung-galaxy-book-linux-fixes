@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build max98390-galaxybook.bin from the user's own Windows amp driver.
 
-The Windows amp driver ADIAmpDriver.sys (Analog Devices 1.0.0.44) initialises each
-MAX98390 with a per-amp register table and loads one DSM coefficient table per amp
-pair. It picks the table set from the Realtek codec's subsystem ID (issue #160).
-This script reads the set for the user's own codec from the .sys on their Windows
-partition, so no vendor binary is redistributed.
+The Windows amp driver ADIAmpDriver.sys (Analog Devices 1.0.0.44 and 1.0.0.92)
+initialises each MAX98390 with a per-amp register table and loads one DSM
+coefficient table per amp pair. It picks the table set from the Realtek codec's
+subsystem ID (issue #160). This script reads the set for the user's own codec from
+the .sys on their Windows partition, so no vendor binary is redistributed.
 
 Supported codecs (see PROFILES): 144D:C1D8 Galaxy Book4 Ultra, 144D:C890 Galaxy
-Book4 Pro 16". Unconfirmed, needs --unconfirmed: 144D:CA07 Galaxy Book4 Pro 14",
-144D:C892 Galaxy Book4 Pro 360.
+Book4 Pro 16" (driver 1.0.0.44), 144D:C1DD Galaxy Book5 Pro 16" (driver 1.0.0.92).
+Unconfirmed, needs --unconfirmed: 144D:CA07 Galaxy Book4 Pro 14", 144D:C892 Galaxy
+Book4 Pro 360.
 
 Usage:
     python3 extract_adi_tables.py [-o max98390-galaxybook.bin] [--subsystem 0x144dc890] /mnt/windows/Windows/System32/DriverStore/FileRepository/adiampdriver.inf_amd64_*/ADIAmpDriver.sys
@@ -62,8 +63,24 @@ C892_PRO360 = {
     "dsm_index": [0, 0, 1, 1],
     "confirmed": False,
 }
+# ADIAmpDriver.sys 1.0.0.92 (DriverVer 01/23/2025) knows 14 projects instead of 6:
+# F02E C892 C1D8 C890 CA07 C896 F030 CA08 C900 C1DA C904 C1DD C1DB C1DC = 0..13, in
+# the order of its SUBSYS strings. All four C1DD strings branch to `mov edi,0xb`, and
+# the six pointer arrays (file 0x11DD0/0x11EB0/0x11F90/0x12000/0x12070/0x12150, 14 x
+# u64 each) give these offsets at index 11. In this version every project's tables
+# have one byte register fewer than in 1.0.0.44 (34 per woofer, 16 per tweeter, C1D8
+# and C890 included) and sit back to back, so a table is followed by the next one,
+# not by a zero entry; check_layout() covers that.
+C1DD_BOOK5PRO16 = {
+    "model": "Galaxy Book5 Pro 16-inch (NP960XHA)",
+    "amps": [(0x103F0, 34), (0x104C0, 34), (0x10480, 16), (0x10550, 16)],
+    "dsm": [(0x10590, 95), (0x10890, 40)],
+    "dsm_index": [0, 0, 1, 1],
+    "confirmed": True,
+}
 PROFILES = {
-    # sha256 of ADIAmpDriver.sys 1.0.0.44 -> {codec subsystem id: profile}
+    # sha256 of ADIAmpDriver.sys -> {codec subsystem id: profile}
+    # 1.0.0.44
     "b24fa0920808d3aa846a5afd973663242fce81d84d13f4836aff95f23ddb8b8e": {
         "0x144dc1d8": C1D8_ULTRA,
     },
@@ -72,6 +89,10 @@ PROFILES = {
         "0x144dc890": C890_PRO16,
         "0x144dca07": CA07_PRO14,
         "0x144dc892": C892_PRO360,
+    },
+    # 1.0.0.92
+    "2e86656b744b20712187ef884cfbc1a74aeb4e4170d7fc8641a6771ec2f4d3bd": {
+        "0x144dc1dd": C1DD_BOOK5PRO16,
     },
 }
 SUPPORTED = sorted({sub for p in PROFILES.values() for sub in p})
@@ -101,10 +122,21 @@ def detect_codec_subsystem():
     )
 
 
+def check_layout(b, k):
+    """The driver stores a project's tables back to back, each 16-byte aligned with
+    zero padding. Every table but the last must end exactly where another one of the
+    same profile starts, so a wrong offset or count is refused instead of read."""
+    tables = sorted([(o, 4 * n) for o, n in k["amps"]] + [(o, 8 * n) for o, n in k["dsm"]])
+    starts = {o for o, _ in tables}
+    for off, size in tables[:-1]:
+        end = off + size
+        nxt = (end + 15) & ~15
+        if nxt not in starts or any(b[end:nxt]):
+            raise SystemExit(f"table at 0x{off:X} does not end where the next table starts")
+
+
 def byte_table(b, off, n):
     t = [struct.unpack_from("<HH", b, off + 4 * i) for i in range(n)]
-    if struct.unpack_from("<HH", b, off + 4 * n) != (0, 0):
-        raise SystemExit(f"byte table at 0x{off:X} is not zero-terminated")
     for reg, val in t:
         if not (0x2000 <= reg <= 0x24FF and val <= 0xFF):
             raise SystemExit(f"implausible entry {reg:#x}={val:#x} at 0x{off:X}")
@@ -181,7 +213,7 @@ def main():
         known = ", ".join(d[:8] + "…" for d, p in PROFILES.items() if sub in p)
         raise SystemExit(
             f"no verified tables for codec {sub} in: {details}. Offsets for {sub} are only "
-            f"verified in ADIAmpDriver.sys 1.0.0.44 with sha256 {known}. "
+            f"verified in the ADIAmpDriver.sys with sha256 {known}. "
             "Do not guess: report the version and sha256 in an issue."
         )
 
@@ -193,6 +225,7 @@ def main():
         )
 
     b = chosen_b
+    check_layout(b, k)
     amps = [byte_table(b, o, n) for o, n in k["amps"]]
     dsms = [dsm_table(b, o, n) for o, n in k["dsm"]]
 
