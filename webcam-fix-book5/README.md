@@ -136,6 +136,8 @@ Some Samsung Galaxy Book5 models (940XHA, 960XHA) have the OV02E10 sensor mounte
 
 If you still see a flipped image on a different model, the rotation metadata for that platform may be incorrect or missing.
 
+**Picture turns upside down and green in the middle of a call.** Any program that starts libcamera, even only to list cameras, used to clear the sensor's flips: `cam -l`, or WirePlumber restarting, which camera-relay does right after it starts. An app already streaming then got an upside-down, green-tinted picture until it reopened the camera. The patched libcamera now carries `sensor-keep-flips.patch`, which leaves a streaming sensor's flips alone. If you built the patched libcamera before this change, rebuild it (`sudo ./libcamera-bayer-fix/build-patched-libcamera.sh`).
+
 ### OV02E10 purple / magenta tint
 
 Samsung Book5 models with the OV02E10 sensor mounted upside-down (940XHA, 960XHA, …) can get a purple/magenta tint once the sensor is flipped. This happens because the bayer pattern shifts when the sensor is flipped, but the OV02E10 kernel driver doesn't update the media bus format code to reflect the new pattern. The SoftISP debayer then uses the wrong bayer order, producing incorrect colors.

@@ -1,0 +1,68 @@
+libcamera: camera_sensor_legacy: Keep the flips of a streaming sensor
+
+CameraSensorLegacy::init() clears HFLIP and VFLIP to read the native
+media bus codes, and leaves them cleared. It runs whenever a camera
+manager starts, also in a process that only lists cameras: "cam -l", or
+PipeWire's libcamera plugin when WirePlumber restarts (camera-relay
+restarts it right after starting). If another process is streaming at
+that moment, its picture turns upside down, and with the OV02E10's
+layout-modifying flips its colours break too (green tint).
+
+Only clear the flips that carry V4L2_CTRL_FLAG_MODIFY_LAYOUT and are
+set, and restore them as soon as the formats are enumerated.
+
+Applies to libcamera 0.7.2, 0.8.0 and master. build-patched-libcamera.sh
+applies it in step 4g. Prepared for libcamera-devel as the same change.
+
+ src/libcamera/sensor/camera_sensor_legacy.cpp | 34 ++++++++++++++-----
+ 1 file changed, 26 insertions(+), 8 deletions(-)
+
+diff --git a/src/libcamera/sensor/camera_sensor_legacy.cpp b/src/libcamera/sensor/camera_sensor_legacy.cpp
+index 0e2085d..8b33202 100644
+--- a/src/libcamera/sensor/camera_sensor_legacy.cpp
++++ b/src/libcamera/sensor/camera_sensor_legacy.cpp
+@@ -210,18 +210,36 @@ int CameraSensorLegacy::init()
+ 		return ret;
+ 
+ 	/*
+-	 * Clear any flips to be sure we get the "native" Bayer order. This is
+-	 * harmless for sensors where the flips don't affect the Bayer order.
++	 * Flips that modify the Bayer layout make the sensor report the
++	 * flipped media bus codes, so clear them to read the native ones.
++	 * Another process may be streaming from the sensor right now, though:
++	 * a camera manager being created elsewhere must not leave its picture
++	 * upside down with the wrong Bayer order. Only touch flips that are
++	 * set and modify the layout, and put them back once the formats are
++	 * known.
+ 	 */
+-	ControlList ctrls(subdev_->controls());
+-	if (subdev_->controls().find(V4L2_CID_HFLIP) != subdev_->controls().end())
+-		ctrls.set(V4L2_CID_HFLIP, 0);
+-	if (subdev_->controls().find(V4L2_CID_VFLIP) != subdev_->controls().end())
+-		ctrls.set(V4L2_CID_VFLIP, 0);
+-	subdev_->setControls(&ctrls);
++	std::vector<uint32_t> layoutFlips;
++	for (uint32_t id : { V4L2_CID_HFLIP, V4L2_CID_VFLIP }) {
++		const struct v4l2_query_ext_ctrl *info = subdev_->controlInfo(id);
++		if (info && info->flags & V4L2_CTRL_FLAG_MODIFY_LAYOUT)
++			layoutFlips.push_back(id);
++	}
++
++	ControlList savedFlips = subdev_->getControls(layoutFlips);
++	ControlList clearedFlips(subdev_->controls());
++	for (const auto &[id, value] : savedFlips) {
++		if (value.get<int32_t>())
++			clearedFlips.set(id, 0);
++	}
++	if (!clearedFlips.empty())
++		subdev_->setControls(&clearedFlips);
+ 
+ 	/* Enumerate, sort and cache media bus codes and sizes. */
+ 	formats_ = subdev_->formats(pad_);
++
++	if (!clearedFlips.empty())
++		subdev_->setControls(&savedFlips);
++
+ 	if (formats_.empty()) {
+ 		LOG(CameraSensor, Error) << "No image format found";
+ 		return -EINVAL;

@@ -1041,6 +1041,25 @@ elif [[ "$DISTRO" == "debian" || "$DISTRO" == "ubuntu" ]]; then
     INSTALL_MODE_MSG="Full install: Ubuntu/Debian (IPA modules must match patched library)."
 fi
 
+# Step 4g: any libcamera version — sensor-keep-flips.patch. CameraSensorLegacy
+# clears HFLIP/VFLIP whenever a camera manager starts, also in a process that
+# only lists cameras (WirePlumber restarting, which camera-relay triggers right
+# after it starts). An app streaming at that moment gets an upside-down picture
+# and, with the OV02E10's layout-modifying flips, a green tint. The patch only
+# clears flips that modify the layout and restores them right away. It changes
+# libcamera.so only, so libraries-only installs get it too.
+LEGACY_CPP="$BUILD_DIR/libcamera/src/libcamera/sensor/camera_sensor_legacy.cpp"
+if [[ -f "$LEGACY_CPP" && -f "$SCRIPT_DIR/sensor-keep-flips.patch" ]]; then
+    if grep -q 'savedFlips' "$LEGACY_CPP"; then
+        info "Sensor flips already preserved — skipping sensor-keep-flips.patch."
+    elif (cd "$BUILD_DIR/libcamera" && git apply "$SCRIPT_DIR/sensor-keep-flips.patch"); then
+        ok "sensor-keep-flips.patch applied."
+    else
+        warn "sensor-keep-flips.patch did not apply — building without it."
+    fi
+    echo ""
+fi
+
 # Step 4c: libcamera 0.7.2 only — SoftISP tuning patches from the NixOS module
 # (PR #102). They are cut against 0.7.2 and do not apply to other versions.
 # install.sh selects ov02e10-0.7.2.yaml only when they are in the installed IPA.
