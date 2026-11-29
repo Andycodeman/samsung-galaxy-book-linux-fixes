@@ -11,8 +11,9 @@
 //
 // Version 2 files also carry the codec subsystem ID they were built for. The
 // tables are applied at probe, which can be before the Realtek codec is up, so
-// the ID is compared with the audio controller's PCI subsystem ID instead (the
-// two match on these laptops). A file built for another model is ignored.
+// the ID is compared with the PCI subsystem IDs of the audio controllers instead
+// (the HD audio controller's matches the codec on these laptops). A file that
+// matches none of them was built for another model and is ignored.
 //
 
 #include <linux/firmware.h>
@@ -96,14 +97,20 @@ static int m98w_parse(struct max98390_hda_priv *priv, const struct firmware *fw)
 }
 
 /*
- * Subsystem ID of the PCI audio controller (HDA or SOF, multimedia class),
- * as vendor << 16 | device, e.g. 0x144dca08. 0 if none is found.
+ * Looks at every PCI audio controller (HDA or SOF, multimedia class 0401/0403)
+ * that has a subsystem ID, as vendor << 16 | device, e.g. 0x144dca08. Returns
+ * true if any of them matches @want. Every controller is checked because the
+ * order isn't fixed: on some machines a GPU's HDMI audio enumerates before the
+ * HD audio controller. *@seen is set to an ID for the log line when nothing
+ * matches: the first one from the same vendor as @want, else the first one,
+ * else 0.
  */
-static u32 m98w_platform_subsystem_id(void)
+static bool m98w_platform_has_subsystem_id(u32 want, u32 *seen)
 {
 	struct pci_dev *pdev = NULL;
-	u32 id = 0;
+	u32 id;
 
+	*seen = 0;
 	for_each_pci_dev(pdev) {
 		if ((pdev->class >> 16) != PCI_BASE_CLASS_MULTIMEDIA)
 			continue;
@@ -112,16 +119,20 @@ static u32 m98w_platform_subsystem_id(void)
 		if (!pdev->subsystem_vendor)
 			continue;
 		id = (u32)pdev->subsystem_vendor << 16 | pdev->subsystem_device;
-		pci_dev_put(pdev);
-		break;
+		if (!*seen || ((id >> 16) == (want >> 16) && (*seen >> 16) != (want >> 16)))
+			*seen = id;
+		if (id == want) {
+			pci_dev_put(pdev);
+			return true;
+		}
 	}
-	return id;
+	return false;
 }
 
 int max98390_windows_load(struct max98390_hda_priv *priv)
 {
 	const struct firmware *fw;
-	u32 platform_id;
+	u32 platform_id = 0;
 	int ret;
 
 	ret = firmware_request_nowarn(&fw, M98W_FW_NAME, priv->dev);
@@ -136,8 +147,10 @@ int max98390_windows_load(struct max98390_hda_priv *priv)
 		return ret;
 	}
 
-	platform_id = m98w_platform_subsystem_id();
-	if (priv->win_codec_id && platform_id && priv->win_codec_id != platform_id) {
+	/* No audio controller with a subsystem ID at all: load, but say it wasn't checked */
+	if (priv->win_codec_id &&
+	    !m98w_platform_has_subsystem_id(priv->win_codec_id, &platform_id) &&
+	    platform_id) {
 		dev_err(priv->dev,
 			"%s was built for codec %08x, but this laptop is %08x: ignoring it (rebuild it from this laptop's own Windows driver)\n",
 			M98W_FW_NAME, priv->win_codec_id, platform_id);
