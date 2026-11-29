@@ -818,7 +818,7 @@ sudo ./install.sh --force-libcamera-rebuild
 
 ### Factory colour calibration (KBFC645 module, opt-in)
 
-For the **Galaxy Book4 Ultra (NP960XGL)** with the `KBFC645` camera module, an opt-in multi-illuminant tuning profile derived from Intel's Windows driver factory calibration (`.aiqb`) is provided in [`tuning/ov02c10-kbfc645.yaml`](tuning/ov02c10-kbfc645.yaml):
+For the **Galaxy Book4 Ultra (NP960XGL)** with the `KBFC645` camera module, an opt-in multi-illuminant tuning profile derived from Intel's Windows driver factory calibration (`.aiqb`) is provided in [`tuning/ov02c10-kbfc645.yaml`](tuning/ov02c10-kbfc645.yaml). The **Galaxy Book4 Pro 16" (NP960XGK)** has been seen with the same module: one owner's Windows `OV02C10_KBFC645_MTL.aiqb` reproduced these five matrices exactly ([#162](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/162)).
 
 - **5 characterised light sources** (2669 K to 5892 K) interpolated dynamically by libcamera's CCT estimator.
 - **Compensated for Simple IPA**: softened (`--ccm-strength 0.45`) with white-balance row trim (`1.03, 0.89, 0.94`) to prevent naive Grey-World AWB and lens colour shading from producing green, pink, or purple tinting on neutral walls.
