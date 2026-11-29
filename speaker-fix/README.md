@@ -267,7 +267,19 @@ This fix provides the **raw hardware driver only** — it gets the speakers work
 
 ### Optional: Native per-amp tables (Galaxy Book4 Ultra `144d:c1d8`, Book4 Pro 16" `144d:c890`, Book5 Pro 16" `144d:c1dd`, Book5 Pro 14" `144d:ca08`)
 
-If you have a dual-boot setup or a copy of your Windows partition, you can build `/lib/firmware/max98390-galaxybook.bin` locally from your own Windows amp driver (`ADIAmpDriver.sys` v1.0.0.44 on the Book4, v1.0.0.92 on the Book5; the version is the `DriverVer` line of `ADIAmpDriver.inf` next to it). Nothing from the Windows driver is redistributed here. The Windows driver carries a table set per laptop and picks one from the codec's subsystem ID ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)), and so does the script. Supported so far:
+If you have a dual-boot setup or a copy of your Windows partition, you can build `/lib/firmware/max98390-galaxybook.bin` locally from your own Windows amp driver (`ADIAmpDriver.sys` v1.0.0.44 on the Book4, v1.0.0.92 on the Book5; the version is the `DriverVer` line of `ADIAmpDriver.inf` next to it). Nothing from the Windows driver is redistributed here. The Windows driver carries a table set per laptop and picks one from the codec's subsystem ID ([#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160)), and so does the script.
+
+**Easiest way:** mount your Windows partition (read-only is fine) and point the installer at it. It installs the driver, then builds and installs the file in the same run:
+
+```bash
+sudo ./install.sh --windows /mnt/windows
+```
+
+Use your own mount point, e.g. `/run/media/$USER/<partition>` if your file manager mounted it. The installer builds the file before it installs anything. If the path isn't a Windows partition, Windows has no amp driver, or your laptop or driver isn't in the table below, it stops with a message and changes nothing; run it without `--windows` to install with the built-in tuning. Already installed? Re-running with `--windows` is safe. You only need to do this once, and again only if Windows updates its amp driver.
+
+The Windows tables are cleaner at high volume but about 4 dB quieter than the built-in tuning, and they don't include Dolby's bass processing. The [`Warm-Louder`](easyeffects-presets/) EasyEffects preset makes up for both.
+
+Supported so far:
 
 | Laptop | Codec `Subsystem Id` | Verified `ADIAmpDriver.sys` SHA-256 | Tested on the laptop |
 |---|---|---|---|
@@ -284,7 +296,13 @@ The script reads your codec `Subsystem Id` from `/proc/asound` and refuses to ru
 
 #### Unconfirmed models: Book4 Pro 14" and Pro 360
 
-The Pro 14" and Pro 360 table sets are the ones the Windows driver itself loads on those laptops. The offsets come from the driver's own pointer tables, decoded the same way as for the Ultra and Pro 16", where they were then confirmed on real hardware. But nobody has tested these two sets on their own laptop yet, so the script asks for `--unconfirmed`:
+The Pro 14" and Pro 360 table sets are the ones the Windows driver itself loads on those laptops. The offsets come from the driver's own pointer tables, decoded the same way as for the Ultra and Pro 16", where they were then confirmed on real hardware. But nobody has tested these two sets on their own laptop yet, so the script asks for `--unconfirmed`. With the installer:
+
+```bash
+sudo ./install.sh --windows /mnt/windows --unconfirmed
+```
+
+or on its own:
 
 ```bash
 python3 extract_adi_tables.py --unconfirmed /mnt/windows/Windows/System32/DriverStore/FileRepository/adiampdriver.inf_amd64_*/ADIAmpDriver.sys
@@ -370,7 +388,7 @@ sudo pacman -S calf
 
 #### Recommended: GalaxyBook presets
 
-[`easyeffects-presets/`](easyeffects-presets/) has presets made for these speakers: **Warm** (closest to Windows/Dolby, measured against Windows on a Book5 Pro), **Clear** (brighter mids and treble), a **Loud** version of each, and a **Headphones** preset. They're by [@david-bartlett](https://github.com/david-bartlett) and Andy ([#111](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/111)). Install them (no `sudo`):
+[`easyeffects-presets/`](easyeffects-presets/) has presets made for these speakers: **Warm** (closest to Windows/Dolby, measured against Windows on a Book5 Pro), **Clear** (brighter mids and treble), a **Loud** version of each, **Warm-Louder** for use with the Windows amp tables, and a **Headphones** preset. They're by [@david-bartlett](https://github.com/david-bartlett) and Andy ([#111](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/111)). Install them (no `sudo`):
 
 ```bash
 cd easyeffects-presets && ./install-presets.sh

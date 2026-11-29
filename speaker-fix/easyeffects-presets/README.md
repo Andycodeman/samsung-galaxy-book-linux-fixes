@@ -2,19 +2,20 @@
 
 The [speaker fix](../) gets all four speakers working, but out of the box they sound **thinner, flatter and quieter than on Windows** (see [Sound Quality & EQ](../README.md#sound-quality--eq)). These [EasyEffects](https://github.com/wwmm/easyeffects) output presets bring the sound closer to Windows (Dolby Atmos). They work entirely in software, so nothing in the driver changes, and they're optional.
 
-There are four speaker presets in two sounds, plus one for headphones:
+There are five speaker presets in two sounds, plus one for headphones:
 
 | Preset | Sound | Good for |
 |---|---|---|
 | **`GalaxyBook-Speakers-Warm`** | Closest to Windows/Dolby: fuller lower mids, softer treble | Pop, rap, some rock |
 | **`GalaxyBook-Speakers-Warm-Loud`** | Same as Warm, about 5 dB louder (+4 dB limiter input) | As above, when Warm isn't loud enough |
+| **`GalaxyBook-Speakers-Warm-Louder`** | Same as Warm-Loud, with +10 dB limiter input and a stronger bass enhancer (12 dB, working up to 250 Hz instead of 130 Hz) | With the optional [Windows amp tables](../README.md#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890-book5-pro-16-144dc1dd-book5-pro-14-144dca08), which are about 4 dB quieter than the built-in tuning. On a Book5 Pro 14" it's clean at 100% volume, so you shouldn't need to go above 100% (more limiter input than +10 dB made the bass rattle) |
 | **`GalaxyBook-Speakers-Clear`** | Brighter, clearer mids and treble | Vocals, oldies, some rock |
 | **`GalaxyBook-Speakers-Clear-Loud`** | Same as Clear, louder (+5 dB limiter input), with a retuned bass guard that keeps it clean at high volume | As above, when Clear isn't loud enough |
 | **`GalaxyBook-Headphones`** | Gentle lift for the lows and low mids | Any headphones (wired or Bluetooth) — **not** the speakers |
 
 Which one is "best" is a matter of taste, so try both sounds. The speaker presets have a 120 Hz high-pass and big boosts tuned for these small speakers, so they sound wrong on headphones; use [Autoload](#switch-presets-automatically-speakers-vs-headphones) to switch for you.
 
-To check which speaker preset is loaded: **Effects → Limiter → input gain** shows **0 dB** for Warm and Clear, **+4 dB** for Warm-Loud and **+5 dB** for Clear-Loud. The Clear presets have 8 EQ bands; the Warm presets have 6.
+To check which speaker preset is loaded: **Effects → Limiter → input gain** shows **0 dB** for Warm and Clear, **+4 dB** for Warm-Loud, **+5 dB** for Clear-Loud and **+10 dB** for Warm-Louder. The Clear presets have 8 EQ bands; the Warm presets have 6.
 
 ## Tested on
 
