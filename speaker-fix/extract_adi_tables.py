@@ -9,7 +9,8 @@ subsystem ID (issue #160). This script reads the set for the user's own codec fr
 the .sys on their Windows partition, so no vendor binary is redistributed.
 
 Supported codecs (see PROFILES): 144D:C1D8 Galaxy Book4 Ultra, 144D:C890 Galaxy
-Book4 Pro 16" (driver 1.0.0.44), 144D:C1DD Galaxy Book5 Pro 16" (driver 1.0.0.92).
+Book4 Pro 16" (driver 1.0.0.44), 144D:C1DD Galaxy Book5 Pro 16" and 144D:CA08
+Galaxy Book5 Pro 14" (driver 1.0.0.92).
 Unconfirmed, needs --unconfirmed: 144D:CA07 Galaxy Book4 Pro 14", 144D:C892 Galaxy
 Book4 Pro 360.
 
@@ -78,6 +79,18 @@ C1DD_BOOK5PRO16 = {
     "dsm_index": [0, 0, 1, 1],
     "confirmed": True,
 }
+# The Book5 Pro 14" (NP940XHA, codec 144D:CA08) ships another copy of 1.0.0.92
+# (sha256 f855205a…, same version resource, signed differently). Same layout: the
+# four CA08 SUBSYS strings branch to `mov edi,7`, and the same six pointer arrays
+# (file 0x11DD0 onwards) give these offsets at index 7. Its C1DD set sits at the
+# same offsets as in 2e86656b…, but only CA08 has been tested on this copy.
+CA08_BOOK5PRO14 = {
+    "model": "Galaxy Book5 Pro 14-inch (NP940XHA)",
+    "amps": [(0xEC70, 34), (0xED40, 34), (0xED00, 16), (0xEDD0, 16)],
+    "dsm": [(0xEE10, 95), (0xF110, 40)],
+    "dsm_index": [0, 0, 1, 1],
+    "confirmed": True,
+}
 PROFILES = {
     # sha256 of ADIAmpDriver.sys -> {codec subsystem id: profile}
     # 1.0.0.44
@@ -93,6 +106,9 @@ PROFILES = {
     # 1.0.0.92
     "2e86656b744b20712187ef884cfbc1a74aeb4e4170d7fc8641a6771ec2f4d3bd": {
         "0x144dc1dd": C1DD_BOOK5PRO16,
+    },
+    "f855205a222e13518d019d14038054de56eb03cddccc66dd31bfebe783bc2a15": {
+        "0x144dca08": CA08_BOOK5PRO14,
     },
 }
 SUPPORTED = sorted({sub for p in PROFILES.values() for sub in p})
