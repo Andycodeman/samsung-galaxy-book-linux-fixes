@@ -1,6 +1,7 @@
 # Issue #162 — Book4 Pro 16" (960XGK) adaptive chromatic LSC prototype
 
-Reporter: @szvince62 (same person as #160). Opened 2026-11-29. Status: OPEN.
+Reporter: @szvince62 (same person as #160). Opened 2026-11-29. Status: OPEN, reply posted 2026-11-29
+([7254866784](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/162#issuecomment-7254866784)).
 
 ## What it is
 
@@ -26,7 +27,7 @@ illuminants. Questions are addressed to @4nrry.
    `BlackLevel: 4096`. Their shader black-level change may overlap the existing
    BlackLevel algorithm; worth asking what it adds.
 4. **The tool already exports what they hand-built.**
-   `tools/aiqb_to_libcamera.py --lsc-json out.json --lsc-ratio --lsc-size 5x5`
+   `webcam-fix-libcamera/tools/aiqb_to_libcamera.py --lsc-json out.json --lsc-ratio --lsc-size 5x5`
    writes record 33 resampled to 5x5 per illuminant, with CT attached and the
    file's own `grid_indices` (the per-file Bayer→channel map). That answers
    "generate locally from the user's own .aiqb" (yes, it already works that
@@ -45,11 +46,12 @@ illuminants. Questions are addressed to @4nrry.
    0.8 work so far here was Book5 (#150/#152/#158/#159). Worth its own issue
    with logs if they want it looked at.
 
-## Repo change (uncommitted)
+## Repo change
 
 - webcam-fix-libcamera/README.md: KBFC645 section notes the 960XGK, linking #162.
 
-## Draft reply (NOT posted)
+## Reply (posted 2026-11-29, tool path written in full as
+`webcam-fix-libcamera/tools/aiqb_to_libcamera.py`)
 
 > Thanks @szvince62, this is a great write-up, and the results sound like a real step up.
 >
