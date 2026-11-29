@@ -40,6 +40,9 @@ rm -f /etc/dracut.conf.d/90-max98390-hda.conf
 rm -f /etc/modprobe.d/max98390-strict.conf
 rm -f /usr/local/sbin/max98390-hda-i2c-setup.sh
 rm -f /usr/local/sbin/max98390-hda-check-upstream.sh
+# Windows amp tables, from install.sh --windows or built by hand (README,
+# "Native per-amp tables"). Only this driver reads it.
+rm -f /lib/firmware/max98390-galaxybook.bin
 rm -rf "${SRC_DIR}"
 
 systemctl daemon-reload

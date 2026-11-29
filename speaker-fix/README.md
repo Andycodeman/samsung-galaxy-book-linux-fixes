@@ -137,6 +137,8 @@ sudo ./uninstall.sh
 sudo reboot
 ```
 
+This also removes the Windows amp tables (`/lib/firmware/max98390-galaxybook.bin`), if you installed them. To get them back after a reinstall, run `install.sh --windows` again.
+
 ## Automatic Upstream Detection
 
 A systemd service runs on every boot to check if the running kernel has gained native MAX98390 support. It checks three conditions:
