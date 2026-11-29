@@ -29,7 +29,10 @@ if [ -n "$WINDOWS_MNT" ]; then
     WINDOWS_MNT="${WINDOWS_MNT%/}"
     # Windows ignores case in file names and Linux doesn't, so match names
     # case-insensitively (System32 vs system32, ADIAmpDriver.sys vs adiampdriver.sys).
-    SYS32=$(find "$WINDOWS_MNT" -mindepth 2 -maxdepth 2 -type d -ipath "$WINDOWS_MNT/windows/system32" -print -quit 2>/dev/null || true)
+    # The patterns start with */ rather than the mount point, so a [ * or ? in the
+    # mount point (file managers name it after the drive's label) can't break the
+    # match; the fixed depth keeps it exact.
+    SYS32=$(find "$WINDOWS_MNT" -mindepth 2 -maxdepth 2 -type d -ipath "*/windows/system32" -print -quit 2>/dev/null || true)
     if [ -z "$SYS32" ]; then
         echo "ERROR: $WINDOWS_MNT doesn't look like a Windows partition (no Windows/System32 folder)." >&2
         echo "       Is it mounted there? Open the drive in your file manager, or e.g." >&2
@@ -39,9 +42,9 @@ if [ -n "$WINDOWS_MNT" ]; then
     # The copy in System32\drivers is the one Windows loads; the DriverStore may
     # also hold older copies. The extractor picks the first verified one.
     while IFS= read -r -d '' f; do ADI_SYS+=("$f"); done < <(
-        find "$SYS32" -mindepth 2 -maxdepth 2 -type f -ipath "$SYS32/drivers/adiampdriver.sys" -print0 2>/dev/null
+        find "$SYS32" -mindepth 2 -maxdepth 2 -type f -ipath "*/drivers/adiampdriver.sys" -print0 2>/dev/null
         find "$SYS32" -mindepth 4 -maxdepth 4 -type f \
-            -ipath "$SYS32/driverstore/filerepository/adiampdriver.inf_amd64_*/adiampdriver.sys" -print0 2>/dev/null | sort -z
+            -ipath "*/driverstore/filerepository/adiampdriver.inf_amd64_*/adiampdriver.sys" -print0 2>/dev/null | sort -z
     )
     if [ ${#ADI_SYS[@]} -eq 0 ]; then
         echo "ERROR: found Windows at $WINDOWS_MNT, but not its amp driver (ADIAmpDriver.sys)." >&2
