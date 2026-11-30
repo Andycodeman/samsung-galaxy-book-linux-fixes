@@ -44,6 +44,7 @@
         ../webcam-fix-book5/libcamera-bayer-fix/agc-min-gain-step.patch
         ../webcam-fix-book5/libcamera-bayer-fix/awb-skip-saturated.patch
         ../webcam-fix-book5/libcamera-bayer-fix/agc-exposure-target.patch
+        ../webcam-fix-book5/libcamera-bayer-fix/sensor-keep-flips.patch
       ];
 
     postPatch =

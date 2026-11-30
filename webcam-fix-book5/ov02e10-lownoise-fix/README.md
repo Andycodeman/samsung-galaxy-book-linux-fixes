@@ -94,6 +94,16 @@ Expect `analogue_gain=64` (not 248) and `digital_gain=1020`. If analog gain is
 still 248, the module parameters aren't being applied — check that
 `modinfo ov02e10 | grep filename` points at `/updates/`.
 
+## Flips are locked while streaming
+
+The driver grabs `horizontal_flip` and `vertical_flip` while the sensor streams, so
+another program can't change them mid-stream: they return `EBUSY` until the stream
+stops. libcamera clears both flips whenever a process starts a camera manager, even
+one that only lists cameras (WirePlumber restarting, `cam -l`). Without the lock,
+that turned a running stream upside down with wrong colours, and about one time in
+seven corrupted a frame the IPU7 couldn't recover from, leaving the app on a frozen
+picture.
+
 ## Parameters
 
 | param | default | meaning |
