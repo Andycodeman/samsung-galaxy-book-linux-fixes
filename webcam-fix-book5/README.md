@@ -12,7 +12,7 @@
 
 The Samsung Galaxy Book5 (Lunar Lake) webcam doesn't work on Linux because:
 
-1. **Missing `intel_cvs` kernel module** — On laptops whose firmware declares a CVS chip (Computer Vision Subsystem), the `intel_cvs` module is required to power the camera sensor on IPU7. Linux has its own since 7.2; for older kernels Intel provides it via DKMS from their [vision-drivers](https://github.com/intel/vision-drivers) repo. Laptops without a CVS chip, such as the Galaxy Book5 Pro 940XHA, don't need it: the sensor connects to the IPU directly, and the installer skips this and the LJCA modules there.
+1. **Missing `intel_cvs` kernel module** — On laptops whose firmware declares a CVS chip (Computer Vision Subsystem), the `intel_cvs` module is required to power the camera sensor on IPU7. Linux has its own since 7.2; for older kernels Intel provides it via DKMS from their [vision-drivers](https://github.com/intel/vision-drivers) repo. Laptops without a CVS chip, such as the Galaxy Book5 Pro 940XHA, don't need it: the sensor connects to the IPU directly, and the installer skips this and the LJCA modules there. If the camera doesn't work on such a laptop, `FORCE_CVS=1 ./install.sh` installs them anyway.
 2. **LJCA modules don't auto-load** — With a CVS chip, the Lunar Lake Joint Controller for Accessories (`usb_ljca`, `gpio_ljca`) provides GPIO/USB control needed by the vision subsystem. These must load before `intel_cvs` and the sensor, but aren't auto-loaded on all systems.
 3. **Missing userspace pipeline** — IPU7 uses libcamera (not the IPU6 camera HAL). The `pipewire-libcamera` plugin connects libcamera to PipeWire so apps can access the camera.
 This installer packages all of those pieces into a single script.

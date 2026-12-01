@@ -35,18 +35,22 @@ SRC_DIR="/usr/src/vision-driver-${VISION_DRIVER_VER}"
 
 # Does this laptop's firmware declare a CVS chip? One of the ACPI IDs
 # intel_cvs matches (vision-drivers' intel_cvs.c: Meteor Lake, Lunar Lake,
-# Arrow Lake, Panther Lake, Nova Lake), present and working (_STA bits 0
-# and 3). Prints the device, or nothing. Without one, intel_cvs and LJCA
-# aren't needed: loading them anyway only fails or does nothing (on Fedora
-# 7.2+ with ipu-bridge-fix, the kernel's own intel_cvs can't even load).
+# Arrow Lake, Panther Lake, Nova Lake), present or functioning (_STA bit 0
+# or 3, the kernel's own test in acpi_device_is_present(): a device it
+# creates, intel_cvs can bind to). Prints the device, or nothing. Without
+# one, intel_cvs and LJCA aren't needed: loading them anyway only fails or
+# does nothing (on Fedora 7.2+ with ipu-bridge-fix, the kernel's own
+# intel_cvs can't even load). FORCE_CVS=1 ./install.sh installs them anyway,
+# in case a laptop needs them but the check misses it.
 cvs_device() {
+    if [ "${FORCE_CVS:-}" = 1 ]; then echo "FORCE_CVS=1"; return 0; fi
     local id d st
     for id in INTC10CF INTC10DE INTC10E0 INTC10E1 INTC10FA; do
         for d in /sys/bus/acpi/devices/"$id":*; do
             [ -e "$d" ] || continue
             st=$(cat "$d/status" 2>/dev/null || echo 15)
             [[ $st =~ ^[0-9]+$ ]] || continue
-            if (( (st & 9) == 9 )); then echo "${d##*/}"; return 0; fi
+            if (( (st & 9) != 0 )); then echo "${d##*/}"; return 0; fi
         done
     done
     return 0
@@ -393,6 +397,7 @@ echo "[6/15] Installing intel_cvs module via DKMS..."
 # our module is installed, modinfo finds intel_cvs too.
 if [ -z "$CVS_DEV" ]; then
     echo "  ✓ No CVS chip declared by this laptop's firmware: intel_cvs isn't needed"
+    echo "    (if the camera doesn't work, run FORCE_CVS=1 ./install.sh to install it anyway)"
     if dkms status "vision-driver/${VISION_DRIVER_VER}" 2>/dev/null | grep -q "vision-driver"; then
         sudo dkms remove "vision-driver/${VISION_DRIVER_VER}" --all 2>/dev/null || true
         sudo rm -rf "$SRC_DIR"
