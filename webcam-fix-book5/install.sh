@@ -3,11 +3,14 @@
 # Samsung Galaxy Book5 webcam fix for Arch, Fedora, and Ubuntu (with custom libcamera)
 # For Lunar Lake (IPU7) with OV02C10 or OV02E10 sensor
 #
-# Root cause: IPU7 on Lunar Lake requires the intel_cvs (Computer Vision
-# Subsystem) kernel module to power the camera sensor, but this module is
-# not yet in-tree. Intel provides it via DKMS from their vision-drivers
-# repo. Additionally, LJCA (Lunar Lake Joint Controller for Accessories)
-# GPIO/USB modules must be loaded before the vision driver and sensor.
+# Root cause: on laptops whose firmware declares a CVS chip (Computer Vision
+# Subsystem), IPU7 on Lunar Lake needs the intel_cvs kernel module to power
+# the camera sensor. Linux has its own since 7.2; for older kernels Intel
+# provides it via DKMS from their vision-drivers repo. LJCA (Lunar Lake
+# Joint Controller for Accessories) GPIO/USB modules must be loaded before
+# the vision driver and sensor. Laptops without a CVS chip (the Galaxy Book5
+# Pro 940XHA has none) need neither: the sensor connects to the IPU directly,
+# so the installer skips them there (cvs_device).
 # The userspace pipeline uses libcamera (not the IPU6 camera HAL).
 #
 # Pipeline: LJCA -> intel_cvs -> OV02C10/OV02E10 -> libcamera -> PipeWire
@@ -29,6 +32,30 @@ VISION_DRIVER_VER="1.0.0"
 VISION_DRIVER_REPO="https://github.com/intel/vision-drivers"
 VISION_DRIVER_BRANCH="main"
 SRC_DIR="/usr/src/vision-driver-${VISION_DRIVER_VER}"
+
+# Does this laptop's firmware declare a CVS chip? One of the ACPI IDs
+# intel_cvs matches (vision-drivers' intel_cvs.c: Meteor Lake, Lunar Lake,
+# Arrow Lake, Panther Lake, Nova Lake), present or functioning (_STA bit 0
+# or 3, the kernel's own test in acpi_device_is_present(): a device it
+# creates, intel_cvs can bind to). Prints the device, or nothing. Without
+# one, intel_cvs and LJCA aren't needed: loading them anyway only fails or
+# does nothing (on Fedora 7.2+ with ipu-bridge-fix, the kernel's own
+# intel_cvs can't even load). FORCE_CVS=1 ./install.sh installs them anyway,
+# in case a laptop needs them but the check misses it.
+cvs_device() {
+    if [ "${FORCE_CVS:-}" = 1 ]; then echo "FORCE_CVS=1"; return 0; fi
+    local id d st
+    for id in INTC10CF INTC10DE INTC10E0 INTC10E1 INTC10FA; do
+        for d in /sys/bus/acpi/devices/"$id":*; do
+            [ -e "$d" ] || continue
+            st=$(cat "$d/status" 2>/dev/null || echo 15)
+            [[ $st =~ ^[0-9]+$ ]] || continue
+            if (( (st & 9) != 0 )); then echo "${d##*/}"; return 0; fi
+        done
+    done
+    return 0
+}
+CVS_DEV=$(cvs_device)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -365,9 +392,18 @@ fi
 echo ""
 echo "[6/15] Installing intel_cvs module via DKMS..."
 
+# No CVS chip: nothing to install, and an earlier install's module goes.
 # Check if already installed and working. The DKMS check comes first: once
 # our module is installed, modinfo finds intel_cvs too.
-if dkms status "vision-driver/${VISION_DRIVER_VER}" 2>/dev/null | grep -q "installed"; then
+if [ -z "$CVS_DEV" ]; then
+    echo "  ✓ No CVS chip declared by this laptop's firmware: intel_cvs isn't needed"
+    echo "    (if the camera doesn't work, run FORCE_CVS=1 ./install.sh to install it anyway)"
+    if dkms status "vision-driver/${VISION_DRIVER_VER}" 2>/dev/null | grep -q "vision-driver"; then
+        sudo dkms remove "vision-driver/${VISION_DRIVER_VER}" --all 2>/dev/null || true
+        sudo rm -rf "$SRC_DIR"
+        echo "  ✓ Removed vision-driver/${VISION_DRIVER_VER} from an earlier install"
+    fi
+elif dkms status "vision-driver/${VISION_DRIVER_VER}" 2>/dev/null | grep -q "installed"; then
     echo "  ✓ vision-driver/${VISION_DRIVER_VER} already installed via DKMS"
     # A re-run still adds it to any other kernel that doesn't have it yet
     dkms_other_kernels "vision-driver/${VISION_DRIVER_VER}"
@@ -714,10 +750,18 @@ fi
 echo ""
 echo "[9/15] Configuring module loading..."
 
-# The full module chain for IPU7 camera on Lunar Lake:
+# The full module chain for IPU7 camera on Lunar Lake with a CVS chip:
 # usb_ljca -> gpio_ljca -> intel_cvs -> ov02c10/ov02e10
 # LJCA (Lunar Lake Joint Controller for Accessories) provides GPIO/USB
-# control needed by the vision subsystem to power the sensor.
+# control needed by the vision subsystem to power the sensor. Without a CVS
+# chip none of it is needed, and an earlier install's files go.
+
+# Determine which sensor module name to use for softdep
+SENSOR_MOD="${SENSOR:-ov02e10}"
+if [ -z "$CVS_DEV" ]; then
+    sudo rm -f /etc/modules-load.d/intel-ipu7-camera.conf /etc/modprobe.d/intel-ipu7-camera.conf
+    echo "  ✓ No CVS chip: LJCA and intel_cvs aren't loaded at boot"
+else
 sudo tee /etc/modules-load.d/intel-ipu7-camera.conf > /dev/null << 'EOF'
 # IPU7 camera module chain for Lunar Lake
 # LJCA provides GPIO/USB control for the vision subsystem
@@ -728,9 +772,6 @@ intel_cvs
 EOF
 echo "  ✓ Created /etc/modules-load.d/intel-ipu7-camera.conf"
 
-# Determine which sensor module name to use for softdep
-SENSOR_MOD="${SENSOR:-ov02e10}"
-
 # Ensure correct load order: LJCA -> intel_cvs -> sensor
 sudo tee /etc/modprobe.d/intel-ipu7-camera.conf > /dev/null << EOF
 # Ensure LJCA and intel_cvs are loaded before the camera sensor probes.
@@ -740,6 +781,7 @@ softdep intel_cvs pre: usb_ljca gpio_ljca
 softdep ${SENSOR_MOD} pre: intel_cvs usb_ljca gpio_ljca
 EOF
 echo "  ✓ Created /etc/modprobe.d/intel-ipu7-camera.conf"
+fi   # CVS chip
 
 # ──────────────────────────────────────────────
 # [10/15] libcamera IPA module path
@@ -1482,7 +1524,8 @@ fi
 echo ""
 echo "[14/15] Loading modules and testing..."
 
-# Try to load LJCA and intel_cvs now
+# Try to load LJCA and intel_cvs now (only with a CVS chip)
+if [ -n "$CVS_DEV" ]; then
 for mod in usb_ljca gpio_ljca; do
     if ! lsmod | grep -q "$(echo $mod | tr '-' '_')"; then
         sudo modprobe "$mod" 2>/dev/null || true
@@ -1497,6 +1540,7 @@ if ! lsmod | grep -q "intel_cvs"; then
 else
     echo "  ✓ intel_cvs module already loaded"
 fi
+fi   # CVS chip
 
 # Export IPA path for current session test
 export LIBCAMERA_IPA_MODULE_PATH="${IPA_PATH}"
