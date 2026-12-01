@@ -12,8 +12,8 @@
 
 The Samsung Galaxy Book5 (Lunar Lake) webcam doesn't work on Linux because:
 
-1. **Missing `intel_cvs` kernel module** — The Intel Computer Vision Subsystem (CVS) module is required to power the camera sensor on IPU7, but it's not yet in the mainline kernel. Intel provides it via DKMS from their [vision-drivers](https://github.com/intel/vision-drivers) repo.
-2. **LJCA modules don't auto-load** — The Lunar Lake Joint Controller for Accessories (`usb_ljca`, `gpio_ljca`) provides GPIO/USB control needed by the vision subsystem. These must load before `intel_cvs` and the sensor, but aren't auto-loaded on all systems.
+1. **Missing `intel_cvs` kernel module** — On laptops whose firmware declares a CVS chip (Computer Vision Subsystem), the `intel_cvs` module is required to power the camera sensor on IPU7. Linux has its own since 7.2; for older kernels Intel provides it via DKMS from their [vision-drivers](https://github.com/intel/vision-drivers) repo. Laptops without a CVS chip, such as the Galaxy Book5 Pro 940XHA, don't need it: the sensor connects to the IPU directly, and the installer skips this and the LJCA modules there.
+2. **LJCA modules don't auto-load** — With a CVS chip, the Lunar Lake Joint Controller for Accessories (`usb_ljca`, `gpio_ljca`) provides GPIO/USB control needed by the vision subsystem. These must load before `intel_cvs` and the sensor, but aren't auto-loaded on all systems.
 3. **Missing userspace pipeline** — IPU7 uses libcamera (not the IPU6 camera HAL). The `pipewire-libcamera` plugin connects libcamera to PipeWire so apps can access the camera.
 This installer packages all of those pieces into a single script.
 
@@ -488,15 +488,15 @@ The install script creates these files:
 
 | File | Purpose |
 |------|---------|
-| `/etc/modules-load.d/intel-ipu7-camera.conf` | Load LJCA + intel_cvs modules at boot |
-| `/etc/modprobe.d/intel-ipu7-camera.conf` | Softdep: LJCA -> intel_cvs -> sensor load order |
+| `/etc/modules-load.d/intel-ipu7-camera.conf` | Load LJCA + intel_cvs modules at boot (only with a CVS chip) |
+| `/etc/modprobe.d/intel-ipu7-camera.conf` | Softdep: LJCA -> intel_cvs -> sensor load order (only with a CVS chip) |
 | `/etc/wireplumber/wireplumber.conf.d/50-disable-ipu7-v4l2.conf` | Hide raw IPU7 V4L2 nodes from PipeWire (WirePlumber 0.5+) |
 | `/etc/wireplumber/main.lua.d/51-disable-ipu7-v4l2.lua` | Hide raw IPU7 V4L2 nodes from PipeWire (WirePlumber 0.4) |
 | `/usr/share/libcamera/ipa/simple/ov02e10.yaml` | Sensor color tuning file with CCM (OV02E10); `ipa/softisp/` on libcamera 0.8+ |
 | `/usr/share/libcamera/ipa/simple/ov02c10.yaml` | Sensor color tuning file with CCM (OV02C10); `ipa/softisp/` on libcamera 0.8+ |
 | `/etc/environment.d/libcamera-ipa.conf` | Set LIBCAMERA_IPA_MODULE_PATH + SPA_PLUGIN_DIR (systemd sessions) |
 | `/etc/profile.d/libcamera-ipa.sh` | Set LIBCAMERA_IPA_MODULE_PATH + SPA_PLUGIN_DIR (login shells) |
-| `/usr/src/vision-driver-1.0.0/` | DKMS source for intel_cvs module |
+| `/usr/src/vision-driver-1.0.0/` | DKMS source for intel_cvs module (only with a CVS chip, on a kernel without its own) |
 | `/usr/src/ipu-bridge-fix-1.0/` | DKMS source for patched ipu-bridge (Samsung 940XHA/960XHA only) |
 | `/usr/local/sbin/ipu-bridge-check-upstream.sh` | Auto-removes ipu-bridge DKMS when upstream kernel has the fix |
 | `/etc/systemd/system/ipu-bridge-check-upstream.service` | Runs upstream check on boot |
