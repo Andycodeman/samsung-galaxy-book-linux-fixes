@@ -601,12 +601,15 @@ by hand. (issue #65)
 
 ### `cam -l` shows no cameras
 
-1. Verify LJCA modules are loaded: `lsmod | grep ljca`
-2. Verify intel_cvs is loaded: `lsmod | grep intel_cvs`
-3. Check kernel messages: `journalctl -b -k | grep -i "cvs\|ov02c10\|ov02e10\|ljca\|ipu"`
-4. Verify IPU7 hardware: `lspci -d 8086:645d` or `lspci -d 8086:6457`
-5. Try loading manually in order: `sudo modprobe usb_ljca && sudo modprobe gpio_ljca && sudo modprobe intel_cvs`
-6. Try rebooting — some module loading sequences only work on fresh boot
+1. Check whether the laptop has a CVS chip: `ls /sys/bus/acpi/devices/ | grep -E '^INTC10(CF|DE|E0|E1|FA):'`
+   - **No output:** no CVS chip (for example the Galaxy Book5 Pro 940XHA). The installer doesn't load the LJCA or `intel_cvs` modules there, so steps 2, 3 and 6 don't apply, and finding those modules missing is expected.
+   - **A name such as `INTC10DE:00`:** the laptop has one, and all the steps apply. `cat /sys/bus/acpi/devices/<name>/status` reads `0` if the firmware has it switched off.
+2. With a CVS chip, verify the LJCA modules are loaded: `lsmod | grep ljca`
+3. With a CVS chip, verify intel_cvs is loaded: `lsmod | grep intel_cvs`
+4. Check kernel messages: `journalctl -b -k | grep -i "cvs\|ov02c10\|ov02e10\|ljca\|ipu"`
+5. Verify IPU7 hardware: `lspci -d 8086:645d` or `lspci -d 8086:6457`
+6. With a CVS chip, try loading manually in order: `sudo modprobe usb_ljca && sudo modprobe gpio_ljca && sudo modprobe intel_cvs`
+7. Try rebooting — some module loading sequences only work on fresh boot
 
 ### DKMS build fails
 
