@@ -29,13 +29,13 @@ Samsung Galaxy Book4 laptops using **MAX98390 speaker amplifiers** have no audio
 - Samsung Galaxy Book4 Ultra — Ubuntu 24.04 LTS, Kernel 6.17.0-14-generic (HWE)
 - Samsung Galaxy Book4 Ultra — Fedora 43, Kernel 6.18.9 (community-confirmed)
 - Samsung Galaxy Book5 Pro — Speaker fix works, mic continues to work (community-confirmed)
-- Samsung Galaxy Book4 Pro (NP940XGK, subsystem 0x144dca07) — Zorin OS 18.1, Kernel 6.17.0-23-generic (community-confirmed, [#53](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/53))
+- Samsung Galaxy Book4 Pro (NP940XGK, subsystem 0x144dca07) — Zorin OS 18.1, Kernel 6.17.0-23-generic (community-confirmed, [#53](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/53)); also Ubuntu 26.04.1 LTS, Kernel 7.0.0-38-generic, all four amps (community-confirmed, [reported on PR #5616](https://github.com/thesofproject/linux/pull/5616#issuecomment-6096889167))
 - Samsung Galaxy Book2 Pro SE (NP950XGK-KA2FR, subsystem 0x144dc896) — Ubuntu 26.04, Kernel 7.0.0-42-generic, internal mic still works (community-confirmed, [#137](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/137))
 - Samsung Galaxy Book4 Pro 16" (NP960XGK-KG1FR, subsystem 0x144dc890) — Ubuntu 26.10, Kernel 7.3.0-11-generic, Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890-book5-pro-16-144dc1dd-book5-pro-14-144dca08) and strict mode: all four amps, suspend/resume (community-confirmed, [#160](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/160))
 - Samsung Galaxy Book5 Pro 16" (NP960XHA-KG2IT, subsystem 0x144dc1dd) — Ubuntu 26.04.1 (dracut), Kernel 7.0.0-44-generic, Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890-book5-pro-16-144dc1dd-book5-pro-14-144dca08) from `ADIAmpDriver.sys` 1.0.0.92: all four amps. Before that it ran for a month on the default tuning, no tables, also with working speakers (community-confirmed, [#63](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/63))
 - Samsung Galaxy Book5 Pro 14" (NP940XHA, subsystem 0x144dca08) — Fedora 45 (Kernel 7.3.6-300.fc45), Debian 13 (Kernel 7.3.4+deb13-amd64), Ubuntu 26.04.1 LTS (Kernel 7.0.0-43-generic), Linux Mint 27 beta (Kernel 7.0.0-44-generic) and CachyOS (Kernel 7.4.0-rc4-1-cachyos-rc), all with Secure Boot, with the [native Windows tables](#optional-native-per-amp-tables-galaxy-book4-ultra-144dc1d8-book4-pro-16-144dc890-book5-pro-16-144dc1dd-book5-pro-14-144dca08) from `ADIAmpDriver.sys` 1.0.0.92: all four amps (community-confirmed)
 
-The upstream PR was also reported working on Galaxy Book4 Pro, Pro 360, and Pro 16-inch by other users — this fix should work on those models too.
+The upstream PR was also reported working on Galaxy Book4 Pro, Pro 360, Pro 16-inch and Book5 Pro 360 (`144d:c1da`, [kernel 7.3.5](https://github.com/thesofproject/linux/pull/5616#issuecomment-7109996465)) by other users — this fix should work on those models too.
 
 > **Book5 owners:** The speaker fix works on Galaxy Book5 Pro models and the built-in microphone continues to work after installation (confirmed on Ubuntu and Fedora). The install script auto-detects the number of amplifiers present on your model.
 
@@ -57,7 +57,7 @@ The stock kernel is missing three things needed to drive these amps:
 2. **`snd_hda_codec_alc269`** has no quirk entry for Samsung's MAX98390 subsystem IDs, so it never sets up the HDA side-codec component master
 3. **`snd-hda-scodec-max98390`** (the actual amp driver) doesn't exist in the kernel tree yet
 
-An upstream fix is being developed at [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616), but has not yet been submitted to mainline Linux via the ALSA mailing list. There is no confirmed timeline for when native support will land — it could still be a ways out.
+An upstream fix is being developed at [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616), but has not yet been submitted to mainline Linux via the ALSA mailing list. In late November 2026 [Stephan Lensky announced a reworked version of the series](https://github.com/thesofproject/linux/pull/5616#issuecomment-7110663220) to send to the `linux-sound` list, and on 2026-12-01 the original author agreed to it and gave a sign-off. Until it is posted and reviewed there is no confirmed timeline for when native support will land.
 
 ## What This Fix Does
 
@@ -148,6 +148,8 @@ A systemd service runs on every boot to check if the running kernel has gained n
 3. `snd-hda-scodec-max98390` exists in the kernel module tree (not just DKMS)
 
 **When all three pass**, the service automatically removes the entire DKMS workaround — modules, services, scripts, everything. Speakers continue working that session (modules are already loaded in memory), and on the next reboot the native kernel driver takes over. No user interaction needed.
+
+The three checks look for the names used in PR #5616. The reworked series being prepared for `linux-sound` may rename some of them. If it does, this auto-removal won't trigger on its own, so once your kernel has native speaker support, run `uninstall.sh` by hand. The checks will be updated once that series is posted.
 
 ## How It Works (Technical Details)
 
@@ -418,7 +420,7 @@ EasyEffects runs in the background and applies effects to all audio output. It w
 
 ### When will it improve?
 
-The [upstream kernel fix (PR #5616)](https://github.com/thesofproject/linux/pull/5616) includes proper Realtek ALC298 codec configuration through the `alc298-samsung-max98390` quirk, which will improve baseline audio quality with correct mixer levels and output routing. However, the PR is on GitHub for development only — it still needs to be submitted as patches via the [ALSA mailing list](https://mailman.alsa-project.org/mailman/listinfo/alsa-devel) to reach mainline Linux. There is **no confirmed timeline** and it could still be a ways out. Even with the upstream fix, matching Windows' full DSP stack would require Samsung to release Linux audio software, which is unlikely in the near term.
+The [upstream kernel fix (PR #5616)](https://github.com/thesofproject/linux/pull/5616) includes proper Realtek ALC298 codec configuration through the `alc298-samsung-max98390` quirk, which will improve baseline audio quality with correct mixer levels and output routing. However, the PR is on GitHub for development only — it still needs to be submitted as patches via the [ALSA mailing list](https://mailman.alsa-project.org/mailman/listinfo/alsa-devel) to reach mainline Linux. A reworked series is being prepared for that ([#5616 comment](https://github.com/thesofproject/linux/pull/5616#issuecomment-7110663220)), but there is still **no confirmed timeline**. Even with the upstream fix, matching Windows' full DSP stack would require Samsung to release Linux audio software, which is unlikely in the near term.
 
 ## Troubleshooting
 
