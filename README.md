@@ -169,6 +169,13 @@ For Samsung Book5 models with the OV02E10 sensor, an additional [patched libcame
 
 > **Not recommended.** This is the older proprietary stack using Intel's camera HAL (`icamerasrc`) and `v4l2-relayd`. Use [webcam-fix-libcamera](webcam-fix-libcamera/) instead — it's open-source, supports more distros, and includes on-demand activation. This legacy fix is kept for users who already have it installed or as a fallback if the libcamera stack doesn't work on their hardware.
 
+### [Resume PL1 Fix](resume-pl1-fix/) — Book5 (Lunar Lake) stuck at 400 MHz after suspend
+
+After a long suspend, Lunar Lake CPUs can stay pinned at ~400 MHz for ~30 s after resume (GPU throttle reason `pl1`), making the desktop sluggish. A `system-sleep` hook briefly shortens the MMIO PL1 time window after resume so the limiter releases immediately, then restores the firmware value.
+
+- Workaround only; the same bug is reported on non-Samsung Lunar Lake laptops
+- Reads each machine's own PL1 time window before every suspend, nothing hardcoded
+
 ### [Performance Modes & Power Limits](docs/performance-modes.md) — CPU PL1/PL2, DTT, and NVIDIA Dynamic Boost
 
 Hardware architecture documentation and diagnostics for Samsung platform profiles (`performance`, `balanced`, `quiet` / `power-saver`), thermald MMIO power limits, and enabling `nvidia-powerd` to unlock up to 80 W Dynamic Boost on discrete NVIDIA models (Galaxy Book4 Ultra).
@@ -216,6 +223,7 @@ The Galaxy Book4/5 laptops have built-in dual array digital microphones (DMIC). 
 - **Samsung Galaxy Book5 Pro** — Speaker fix confirmed working, mic continues to work (community-confirmed)
 - **Samsung Galaxy Book5 Pro (940XHA)** — Fedora 43, webcam fix confirmed (correct colors + orientation with bayer fix)
 - **Samsung Galaxy Book5 Pro 16" (960XHA)** — Ubuntu 24.04, kernel 6.19.2, webcam fix confirmed (correct colors + orientation with bayer fix)
+- **Samsung Galaxy Book5 Pro 16" (960XHA)** — Ubuntu 24.04.5, kernel 7.0.0-42-generic, [`resume-pl1-fix/`](resume-pl1-fix/) confirmed (no more 400 MHz `pl1` throttle after long suspends)
 - **Samsung Galaxy Book5 Pro 16" (960XHA)** — NixOS (unstable), kernel 7.0.10-cachyos, webcam fix confirmed (correct colors + orientation with bayer fix v0.7)
 - **Samsung Galaxy Book4 Pro 360 (960QGK)** — Ubuntu 24.04.2, kernel 6.17.0-19-generic, webcam fix confirmed (community-confirmed, [#18](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/18))
 - **Samsung Galaxy Book5 Pro 360 (960QHA)** — Arch Linux, kernel 6.19.9, webcam fix confirmed (community-confirmed, [#22](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/22))
