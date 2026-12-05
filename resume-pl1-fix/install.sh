@@ -70,6 +70,15 @@ if [ ! -w "$TAU" ]; then
     exit 1
 fi
 
+# The hook only touches constraint 0 when it is the long-term (PL1) limit and
+# exits quietly otherwise, so refuse here instead of installing a no-op
+CONSTRAINT_NAME="$(cat "$(dirname "$TAU")/constraint_0_name" 2>/dev/null || echo unknown)"
+if [ "$CONSTRAINT_NAME" != "long_term" ]; then
+    echo "ERROR: MMIO RAPL constraint 0 is '$CONSTRAINT_NAME', expected 'long_term'." >&2
+    echo "       The hook would do nothing on this layout, so nothing was installed." >&2
+    exit 1
+fi
+
 echo "Hardware check passed: $VENDOR $PRODUCT, $CPU_NAME"
 echo "Current PL1 time window: $(cat "$TAU") us"
 echo ""
