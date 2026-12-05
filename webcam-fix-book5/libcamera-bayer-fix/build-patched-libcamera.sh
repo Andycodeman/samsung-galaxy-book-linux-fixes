@@ -977,54 +977,107 @@ echo ""
 apply_patch_sed
 echo ""
 
-# Step 4b: Add OV02E10 sensor helper (fixes greyish/washed-out colors)
-# Without this, the software ISP uses generic auto-exposure defaults.
-# The OV02E10 has the same linear analog gain model as OV02C10: gain = value/16.
-info "Adding OV02E10 sensor helper..."
+# Step 4b: OV02E10 sensor helper and static sensor properties
+# The helper (IPA module) gives AGC the sensor's gain model, black level and
+# exposure margin; the properties (libcamera.so) give its pixel size and the
+# sensor delays. Without the delays libcamera assumes exposure 2 / gain 1 /
+# vblank 2 frames, and the AGC can oscillate or end up saturated; with the
+# measured ones it settled in every test run. All values were measured on a
+# 960XHA (black level from minimum-exposure frames, gain linear in code/16 up
+# to 15.5x, frame = max(height + vblank, exposure + 5) lines, a new exposure
+# and a gain written during a frame both complete in the next one).
+# Each insertion is checked afterwards (issue #72): a silent no-op dies here
+# instead of reporting success.
+info "Adding OV02E10 sensor helper and sensor properties..."
+SRC="$BUILD_DIR/libcamera"
 HELPER_FILE=""
-for candidate in "$BUILD_DIR/libcamera/src/ipa/libipa/camera_sensor_helper.cpp" \
-                 "$BUILD_DIR/libcamera/src/libcamera/sensor/camera_sensor_helper.cpp"; do
-    if [[ -f "$candidate" ]]; then
-        HELPER_FILE="$candidate"
-        break
-    fi
+for candidate in "$SRC/src/ipa/libipa/camera_sensor_helper.cpp" \
+                 "$SRC/src/libcamera/sensor/camera_sensor_helper.cpp"; do
+    [[ -f "$candidate" ]] && { HELPER_FILE="$candidate"; break; }
 done
-if [[ -n "$HELPER_FILE" ]] && ! grep -q "CameraSensorHelperOv02e10" "$HELPER_FILE"; then
-    if grep -q "namespace ipa" "$HELPER_FILE"; then
-        # v0.7.0+ format
-        sed -i '/#endif.*__DOXYGEN__/i\
-class CameraSensorHelperOv02e10 : public CameraSensorHelper\
-{\
-public:\
-\tCameraSensorHelperOv02e10()\
-\t{\
-\t\tgain_ = AnalogueGainLinear{ 1, 0, 0, 16 };\
-\t}\
-};\
-REGISTER_CAMERA_SENSOR_HELPER("ov02e10", CameraSensorHelperOv02e10)\
-' "$HELPER_FILE"
-    else
-        # Pre-0.7.0 format
-        cat >> "$HELPER_FILE" << 'HELPER_EOF'
+PROPS_FILE="$SRC/src/libcamera/sensor/camera_sensor_properties.cpp"
+[[ -f "$PROPS_FILE" ]] || PROPS_FILE="$SRC/src/libcamera/camera_sensor_properties.cpp"
+[[ -n "$HELPER_FILE" ]] || die "Could not find camera_sensor_helper.cpp in the libcamera source."
 
-class CameraSensorHelperOv02e10 : public CameraSensorHelper
-{
-public:
-	CameraSensorHelperOv02e10()
-	{
-		gainType_ = AnalogueGainLinear;
-		gainConstants_.linear = { 1, 0, 0, 16 };
-	}
-};
-REGISTER_CAMERA_SENSOR_HELPER("ov02e10", CameraSensorHelperOv02e10)
-HELPER_EOF
-    fi
-    ok "OV02E10 sensor helper added (auto-exposure + gain control)"
-elif [[ -n "$HELPER_FILE" ]]; then
-    ok "OV02E10 sensor helper already present"
-else
-    warn "Could not find camera_sensor_helper.cpp — sensor helper not added"
-    warn "Auto-exposure may produce washed-out colors"
+if ! python3 - "$HELPER_FILE" "$PROPS_FILE" "$SRC" << 'PYEOF'
+import os, re, sys
+
+helper_cpp, props_cpp, root = sys.argv[1], sys.argv[2], sys.argv[3]
+helper_h = os.path.splitext(helper_cpp)[0] + ".h"
+
+# Sensor helper
+src = open(helper_cpp).read()
+if "CameraSensorHelperOv02e10" in src:
+    print("helper: already present")
+else:
+    header = open(helper_h).read() if os.path.exists(helper_h) else ""
+    if "gain_ = AnalogueGainLinear" in src:
+        body = ["\t\t/* From dark frame measurement: 0x40 at 10bits. */",
+                "\t\tblackLevel_ = 4096;" if "blackLevel_" in header else None,
+                "\t\tgain_ = AnalogueGainLinear{ 1, 0, 0, 16 };",
+                "\t\texposureMargin_ = 5;" if "exposureMargin_" in header else None]
+    else:  # before libcamera 0.7
+        body = ["\t\tgainType_ = AnalogueGainLinear;",
+                "\t\tgainConstants_.linear = { 1, 0, 0, 16 };"]
+    if re.search(r'^REGISTER_CAMERA_SENSOR_HELPER\(CameraSensorHelper\w+,', src, re.M):
+        register = 'REGISTER_CAMERA_SENSOR_HELPER(CameraSensorHelperOv02e10, "ov02e10")'
+    else:
+        register = 'REGISTER_CAMERA_SENSOR_HELPER("ov02e10", CameraSensorHelperOv02e10)'
+    block = ("class CameraSensorHelperOv02e10 : public CameraSensorHelper\n{\npublic:\n"
+             "\tCameraSensorHelperOv02e10()\n\t{\n"
+             + "".join(line + "\n" for line in body if line)
+             + "\t}\n};\n" + register + "\n\n")
+    anchor = re.search(r'^#endif.*__DOXYGEN__', src, re.M)
+    if anchor:
+        src = src[:anchor.start()] + block + src[anchor.start():]
+    elif "namespace ipa" not in src:
+        src += "\n" + block  # before libcamera 0.7 the helpers end the file
+    else:
+        sys.exit("helper: anchor '#endif ... __DOXYGEN__' not found")
+    open(helper_cpp, "w").write(src)
+    print("helper: added")
+
+# Static sensor properties
+if not os.path.exists(props_cpp):
+    print("properties: no camera_sensor_properties.cpp in this libcamera, skipped")
+    sys.exit(0)
+src = open(props_cpp).read()
+if '{ "ov02e10"' in src:
+    print("properties: already present")
+    sys.exit(0)
+props_h = os.path.join(root, "include/libcamera/internal/camera_sensor_properties.h")
+header = open(props_h).read() if os.path.exists(props_h) else ""
+entry = ['\t\t{ "ov02e10", {',
+         '\t\t\t.unitCellSize = { 1120, 1120 },',
+         '\t\t\t.testPatternModes = {',
+         '\t\t\t\t{ controls::draft::TestPatternModeOff, 0 },',
+         '\t\t\t},']
+if "sensorDelays" in header:
+    entry += ['\t\t\t.sensorDelays = {',
+              '\t\t\t\t.exposureDelay = 1,',
+              '\t\t\t\t.gainDelay = 1,',
+              '\t\t\t\t.vblankDelay = 1,',
+              '\t\t\t\t.hblankDelay = 1',
+              '\t\t\t},']
+entry += ['\t\t} },']
+anchor = re.search(r'sensorProps = \{\n', src)
+if not anchor:
+    sys.exit("properties: anchor 'sensorProps = {' not found")
+src = src[:anchor.end()] + "\n".join(entry) + "\n" + src[anchor.end():]
+open(props_cpp, "w").write(src)
+print("properties: added" + (" (with sensor delays)" if "sensorDelays" in header else " (no sensor delays in this libcamera)"))
+PYEOF
+then
+    die "Could not add the OV02E10 sensor helper or properties (see above)."
+fi
+
+grep -q 'class CameraSensorHelperOv02e10' "$HELPER_FILE" \
+    && grep -qE 'REGISTER_CAMERA_SENSOR_HELPER\(.*"ov02e10"' "$HELPER_FILE" \
+    || die "OV02E10 sensor helper is not in $HELPER_FILE after insertion."
+ok "OV02E10 sensor helper in the source."
+if [[ -f "$PROPS_FILE" ]]; then
+    grep -q '{ "ov02e10"' "$PROPS_FILE" || die "OV02E10 sensor properties are not in $PROPS_FILE after insertion."
+    ok "OV02E10 sensor properties in the source."
 fi
 echo ""
 
@@ -1197,6 +1250,25 @@ info "Building (this may take 5-10 minutes)..."
 ninja -C builddir 2>&1 | tail -5
 
 ok "Build completed."
+
+# Issue #72: the OV02E10 helper lives in the Software ISP IPA module, so check
+# it reached the built module, not just the source. If the linker dropped its
+# registration (seen on Arch, #50/#52), say so loudly but keep going: stopping
+# here would also lose the bayer fix, which is in libcamera.so.
+IPA_SO=$(find builddir/src/ipa -name 'ipa_soft_*.so' -print -quit 2>/dev/null || true)
+if [[ -z "$IPA_SO" ]]; then
+    warn "No Software ISP IPA module in the build — can't check the OV02E10 sensor helper."
+elif ! grep -qa 'ov02e10' "$IPA_SO"; then
+    warn "The OV02E10 sensor helper is in the source but not in $(basename "$IPA_SO"):"
+    warn "  the linker dropped it. AGC will use raw gain codes and libcamera will log"
+    warn "  'Failed to create camera sensor helper for ov02e10'. Please report this."
+else
+    ok "OV02E10 sensor helper is in $(basename "$IPA_SO")."
+    if [[ "$USE_FULL_INSTALL" != "true" ]]; then
+        warn "Libraries-only install: the distro IPA module is kept, so the OV02E10 sensor"
+        warn "  helper won't be used. The sensor properties are in libcamera.so and will be."
+    fi
+fi
 echo ""
 
 # Step 7: Backup originals
