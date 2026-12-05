@@ -92,3 +92,4 @@ The 30 s episode matches the 32 s Tau, which is consistent with the limiter stay
 ## Tested on
 
 - **Samsung Galaxy Book5 Pro 16" (NP960XHA)** — Ubuntu 24.04.5, kernel 7.0.0-42-generic, BIOS P11AMA.220.260526.02
+- **Samsung Galaxy Book5 Pro 14" (NP940XHA)** — Fedora 45 (KDE Plasma), kernel 7.3.7-300.fc45.x86_64, BIOS P10VAJ.390.260522.02 (no more ~30 s of sluggishness after a long lid-closed suspend on battery, [#177](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/177))
