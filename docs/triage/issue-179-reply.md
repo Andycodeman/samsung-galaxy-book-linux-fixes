@@ -1,4 +1,4 @@
-# Issue #179 — draft reply (not posted)
+# Issue #179 — reply (posted 2026-12-08, comment 7523315081)
 
 Thanks David, this is a really useful report, and thanks for building and testing the series on your 940XHA.
 
