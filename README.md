@@ -208,7 +208,7 @@ The Galaxy Book4/5 laptops have built-in dual array digital microphones (DMIC). 
 
 **For Book4 models:** The built-in DMIC does not work on Meteor Lake with the legacy HDA driver (`dsp_driver=1`). The fix is to update SOF firmware and set `dsp_driver=3` — see the **[Mic Fix](mic-fix/)** installer which automates this. After installing, `arecord -l` should show a DMIC device.
 
-**When will this be automatic?** Native support is being developed in [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616), which will handle both speakers and DMIC together. However, this PR is on GitHub for development only — getting it into mainline Linux requires submitting patches via email to the [ALSA mailing list](https://mailman.alsa-project.org/mailman/listinfo/alsa-devel) for review by the HDA/sound maintainers. This has not happened yet. In late November 2026 [Stephan Lensky announced a reworked version of the series](https://github.com/thesofproject/linux/pull/5616#issuecomment-7110663220) to send to the `linux-sound` list, and on 2026-12-01 the original author agreed to it and gave a sign-off. Until it is posted and reviewed there is still **no confirmed timeline** for when it will land in a mainline kernel. Once it eventually ships in your distro kernel, the speaker fix in this repo will auto-detect native support and remove itself, and the mic fix can be safely uninstalled.
+**When will this be automatic?** Native speaker support was developed in [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616). On 2026-12-01 Stephan Lensky posted a reworked 4-patch series to the `linux-sound` list (["ALSA: hda: Add MAX98390 side codec support for Samsung Galaxy Book4 Pro 360"](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/)). It is under review and not yet in any kernel, so there is still **no confirmed timeline**. As posted, it enables only the Galaxy Book4 Pro 360 (`144d:c892`); other models are to be added once owners have tested them. The speaker fix's automatic self-removal will be made model-aware before the series reaches a released kernel, so it stays installed on models the upstream driver doesn't cover yet (see [#179](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/179)). The series does not touch the microphones.
 
 **Alternative workarounds (if you don't want to change SOF firmware):**
 - Use a **USB headset or microphone** — works immediately, no configuration needed
@@ -292,7 +292,7 @@ Thanks to the following users for their contributions and testing:
 
 ## Related
 
-- [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616) — Upstream speaker driver (development only — not yet submitted to mainline via ALSA mailing list; a reworked series for `linux-sound` is being prepared)
+- [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616) — Upstream speaker driver (development); the reworked series [posted to `linux-sound` on 2026-12-01](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/) is under review
 - [Samsung Galaxy Book Extras](https://github.com/joshuagrisham/samsung-galaxybook-extras) — Platform driver for Samsung-specific features
 - [Ubuntu Intel MIPI Camera Wiki](https://wiki.ubuntu.com/IntelMIPICamera) — IPU6 camera documentation
 

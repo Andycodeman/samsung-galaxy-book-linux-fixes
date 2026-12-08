@@ -57,7 +57,7 @@ The stock kernel is missing three things needed to drive these amps:
 2. **`snd_hda_codec_alc269`** has no quirk entry for Samsung's MAX98390 subsystem IDs, so it never sets up the HDA side-codec component master
 3. **`snd-hda-scodec-max98390`** (the actual amp driver) doesn't exist in the kernel tree yet
 
-An upstream fix is being developed at [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616), but has not yet been submitted to mainline Linux via the ALSA mailing list. In late November 2026 [Stephan Lensky announced a reworked version of the series](https://github.com/thesofproject/linux/pull/5616#issuecomment-7110663220) to send to the `linux-sound` list, and on 2026-12-01 the original author agreed to it and gave a sign-off. Until it is posted and reviewed there is no confirmed timeline for when native support will land.
+An upstream fix was developed at [thesofproject/linux PR #5616](https://github.com/thesofproject/linux/pull/5616). On 2026-12-01 Stephan Lensky posted a reworked 4-patch series to the `linux-sound` list (["ALSA: hda: Add MAX98390 side codec support for Samsung Galaxy Book4 Pro 360"](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/)). It is under review and not yet in any kernel, so there is no confirmed timeline. As posted, its quirk covers only the Galaxy Book4 Pro 360 (`144d:c892`); other models will be added once owners have tested them. It ships no speaker tuning of its own: the default is a 100 Hz / 3 kHz high-pass and a −7.5 dB volume cap, with per-model tuning loaded from `maxim/max98390-hda-<ssid>-<n>.bin` if such files are ever published.
 
 ## What This Fix Does
 
@@ -149,7 +149,7 @@ A systemd service runs on every boot to check if the running kernel has gained n
 
 **When all three pass**, the service automatically removes the entire DKMS workaround — modules, services, scripts, everything. Speakers continue working that session (modules are already loaded in memory), and on the next reboot the native kernel driver takes over. No user interaction needed.
 
-The three checks look for the names used in PR #5616. The reworked series being prepared for `linux-sound` may rename some of them. If it does, this auto-removal won't trigger on its own, so once your kernel has native speaker support, run `uninstall.sh` by hand. The checks will be updated once that series is posted.
+The three checks match the names in the [series posted to `linux-sound`](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/). That series only adds the quirk for the Galaxy Book4 Pro 360 (`144d:c892`), though, so on any other model a kernel with the series would pass all three checks while its native driver still couldn't drive your speakers. The check will be made model-aware before the series reaches a released kernel ([#179](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/179)). Until then, if you build or install a kernel that includes the series, turn the check off first with `sudo systemctl disable max98390-hda-check-upstream.service`.
 
 ## How It Works (Technical Details)
 
@@ -420,7 +420,7 @@ EasyEffects runs in the background and applies effects to all audio output. It w
 
 ### When will it improve?
 
-The [upstream kernel fix (PR #5616)](https://github.com/thesofproject/linux/pull/5616) includes proper Realtek ALC298 codec configuration through the `alc298-samsung-max98390` quirk, which will improve baseline audio quality with correct mixer levels and output routing. However, the PR is on GitHub for development only — it still needs to be submitted as patches via the [ALSA mailing list](https://mailman.alsa-project.org/mailman/listinfo/alsa-devel) to reach mainline Linux. A reworked series is being prepared for that ([#5616 comment](https://github.com/thesofproject/linux/pull/5616#issuecomment-7110663220)), but there is still **no confirmed timeline**. Even with the upstream fix, matching Windows' full DSP stack would require Samsung to release Linux audio software, which is unlikely in the near term.
+The [upstream kernel fix (PR #5616)](https://github.com/thesofproject/linux/pull/5616) includes proper Realtek ALC298 codec configuration through the `alc298-samsung-max98390` quirk, which will improve baseline audio quality with correct mixer levels and output routing. A reworked series was [posted to `linux-sound` on 2026-12-01](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/) and is under review, but there is still **no confirmed timeline**. Even with the upstream fix, matching Windows' full DSP stack would require Samsung to release Linux audio software, which is unlikely in the near term.
 
 ## Troubleshooting
 
