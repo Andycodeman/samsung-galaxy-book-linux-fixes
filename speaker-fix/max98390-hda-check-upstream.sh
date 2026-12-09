@@ -204,6 +204,8 @@ rm -f /etc/systemd/system/max98390-hda-i2c-setup.service
 rm -f /etc/systemd/system/max98390-hda-check-upstream.service
 rm -f /etc/modules-load.d/max98390-hda.conf
 rm -f /etc/dracut.conf.d/90-max98390-hda.conf
+# Opt-in strict mode (README): only our driver has this option
+rm -f /etc/modprobe.d/max98390-strict.conf
 rm -f /usr/local/sbin/max98390-hda-i2c-setup.sh
 rm -f /usr/local/sbin/max98390-hda-check-upstream.sh
 rm -rf "/usr/src/${DKMS_NAME}-${DKMS_VER}"
