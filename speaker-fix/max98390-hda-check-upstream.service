@@ -5,8 +5,6 @@ After=multi-user.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/max98390-hda-check-upstream.sh
-# Waits up to ~70 s for the codec and amps on kernels with the upstream modules
-TimeoutStartSec=3min
 
 [Install]
 WantedBy=multi-user.target
