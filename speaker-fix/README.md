@@ -141,15 +141,22 @@ This also removes the Windows amp tables (`/lib/firmware/max98390-galaxybook.bin
 
 ## Automatic Upstream Detection
 
-A systemd service runs on every boot to check if the running kernel has gained native MAX98390 support. It checks three conditions:
+A systemd service runs on every boot to check if the running kernel drives your speakers natively. It only removes this fix when **all** of these pass:
 
 1. `serial-multi-instantiate` has a `MAX98390` alias
 2. `snd_hda_codec_alc269` contains the `alc298-samsung-max98390` quirk string
-3. `snd-hda-scodec-max98390` exists in the kernel module tree (not just DKMS)
+3. The kernel's own `snd-hda-scodec-max98390` exists: in the kernel module tree, or in `/var/lib/dkms/max98390-hda/original_module/`, where DKMS moves it while this fix's copy is installed (it puts it back on removal)
+4. **The kernel has actually bound your amps.** Checks 1–3 only show the kernel has the [upstream series](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/); its quirk covers one model so far (`144d:c892`) and more are added kernel by kernel. So the script also reads `/sys/module/snd_hda_scodec_max98390/parameters/bound_amps`, which this fix's driver sets when an in-kernel alc269 fixup binds the amps. That only happens when the running kernel has a quirk for your laptop, so there's no model list to keep up to date. It must be above 0, and your Realtek codec's Subsystem Id must be readable in `/proc/asound`.
+5. **If you installed the Windows amp tables** (`install.sh --windows`): the kernel also has its own tuning files for your codec, `maxim/max98390-hda-<ssid>-0.bin` to `-3.bin` (plain, `.zst` or `.xz`). Without them the native driver plays with its untuned default, which sounds clearly thinner, so the fix stays and the boot log says so once. To switch to the native driver anyway, run `uninstall.sh` and reboot.
 
-**When all three pass**, the service automatically removes the entire DKMS workaround — modules, services, scripts, everything. Speakers continue working that session (modules are already loaded in memory), and on the next reboot the native kernel driver takes over. No user interaction needed.
+**When all of them pass**, the service removes the DKMS workaround — modules, services, scripts. Speakers keep working that session (modules are already loaded in memory), and on the next reboot the native kernel driver takes over. If anything can't be read or looks ambiguous, the fix stays and the log says why ([#179](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/179)).
 
-The three checks match the names in the [series posted to `linux-sound`](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/). That series only adds the quirk for the Galaxy Book4 Pro 360 (`144d:c892`), though, so on any other model a kernel with the series would pass all three checks while its native driver still couldn't drive your speakers. The check will be made model-aware before the series reaches a released kernel ([#179](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/179)). Until then, if you build or install a kernel that includes the series, turn the check off first with `sudo systemctl disable max98390-hda-check-upstream.service`.
+To see what it would decide without changing anything:
+
+```bash
+sudo /usr/local/sbin/max98390-hda-check-upstream.sh --dry-run
+journalctl -b -u max98390-hda-check-upstream.service
+```
 
 ## How It Works (Technical Details)
 
