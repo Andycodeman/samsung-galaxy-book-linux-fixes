@@ -28,6 +28,18 @@ MODULE_PARM_DESC(windows_tuning_strict,
 		 "Keep the amp off instead of using the built-in DSM when the Windows tables "
 		 "are missing, malformed or fail to apply (default: false)");
 
+/*
+ * Amps bound to an HDA codec component master. Only an in-kernel alc269
+ * fixup for this machine (quirk or model= option) creates that master, so a
+ * non-zero value means the running kernel drives these amps natively.
+ * max98390-hda-check-upstream.sh reads it before removing this package
+ * (issue #179). Binds and unbinds are serialised by the component core.
+ */
+static int bound_amps;
+module_param(bound_amps, int, 0444);
+MODULE_PARM_DESC(bound_amps,
+		 "Read-only: number of amps bound to the HDA codec by an in-kernel fixup");
+
 static void max98390_hda_playback_hook(struct device *dev, int action)
 {
 	struct max98390_hda_priv *priv = dev_get_drvdata(dev);
@@ -74,6 +86,7 @@ static int max98390_hda_bind(struct device *dev, struct device *master, void *ma
 	strscpy(comp->name, dev_name(dev), sizeof(comp->name));
 	comp->playback_hook = max98390_hda_playback_hook;
 
+	bound_amps++;
 	dev_info(dev, "MAX98390 HDA component bound (index %d)\n", priv->index);
 
 	return 0;
@@ -92,6 +105,8 @@ static void max98390_hda_unbind(struct device *dev, struct device *master, void 
 		comp->playback_hook = NULL;
 	}
 
+	if (bound_amps > 0)
+		bound_amps--;
 	dev_info(dev, "MAX98390 HDA component unbound\n");
 }
 
