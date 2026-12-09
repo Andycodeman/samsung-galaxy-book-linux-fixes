@@ -110,6 +110,13 @@ fi
 
 # Check 3: Is there a native snd-hda-scodec-max98390 in the kernel tree?
 NATIVE_MODULE=$(find "/lib/modules/$(uname -r)/kernel/sound" -name "snd-hda-scodec-max98390*" 2>/dev/null | head -1)
+# DKMS moves an in-tree module with the same name as ours into its
+# original_module folder while ours is installed, and puts it back on
+# "dkms remove" (seen with dkms 3.4.4 on Fedora; issue #179)
+if [ -z "$NATIVE_MODULE" ]; then
+    NATIVE_MODULE=$(find "/var/lib/dkms/${DKMS_NAME}/original_module/$(uname -r)" \
+        -name "snd-hda-scodec-max98390.ko*" 2>/dev/null | head -1)
+fi
 if [ -z "$NATIVE_MODULE" ]; then
     UPSTREAM_READY=false
     log "snd-hda-scodec-max98390: not in kernel tree"
@@ -183,6 +190,13 @@ systemctl disable max98390-hda-check-upstream.service 2>/dev/null || true
 if dkms status "${DKMS_NAME}/${DKMS_VER}" 2>/dev/null | grep -q "${DKMS_NAME}"; then
     log "Removing DKMS module..."
     dkms remove "${DKMS_NAME}/${DKMS_VER}" --all 2>/dev/null || true
+fi
+
+# The kernel's own driver must be back for the next boot (DKMS restores it)
+if ! find "/lib/modules/$(uname -r)" -name "snd-hda-scodec-max98390.ko*" 2>/dev/null | grep -q .; then
+    log "WARNING: the kernel's own snd-hda-scodec-max98390 is missing from /lib/modules/$(uname -r)" \
+        "after removing DKMS — reinstall this kernel's modules package before rebooting," \
+        "or the speakers will be silent"
 fi
 
 # Remove installed files

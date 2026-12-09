@@ -145,7 +145,7 @@ A systemd service runs on every boot to check if the running kernel drives your 
 
 1. `serial-multi-instantiate` has a `MAX98390` alias
 2. `snd_hda_codec_alc269` contains the `alc298-samsung-max98390` quirk string
-3. `snd-hda-scodec-max98390` exists in the kernel module tree (not just DKMS)
+3. The kernel's own `snd-hda-scodec-max98390` exists: in the kernel module tree, or in `/var/lib/dkms/max98390-hda/original_module/`, where DKMS moves it while this fix's copy is installed (it puts it back on removal)
 4. **The kernel has actually bound your amps.** Checks 1–3 only show the kernel has the [upstream series](https://lore.kernel.org/all/20261202031233.171555-1-linux@slensky.com/); its quirk covers one model so far (`144d:c892`) and more are added kernel by kernel. So the script also reads `/sys/module/snd_hda_scodec_max98390/parameters/bound_amps`, which this fix's driver sets when an in-kernel alc269 fixup binds the amps. That only happens when the running kernel has a quirk for your laptop, so there's no model list to keep up to date. It must be above 0, and your Realtek codec's Subsystem Id must be readable in `/proc/asound`.
 5. **If you installed the Windows amp tables** (`install.sh --windows`): the kernel also has its own tuning files for your codec, `maxim/max98390-hda-<ssid>-0.bin` to `-3.bin` (plain, `.zst` or `.xz`). Without them the native driver plays with its untuned default, which sounds clearly thinner, so the fix stays and the boot log says so once. To switch to the native driver anyway, run `uninstall.sh` and reboot.
 
