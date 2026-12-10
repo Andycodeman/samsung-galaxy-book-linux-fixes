@@ -12,22 +12,26 @@
     if kernelUsesClang
     then pkgs.llvmPackages.clang-unwrapped
     else pkgs.gcc;
-  # The kernel's own make flags, not pkgs.llvmPackages: kernels that pin their
-  # own nixpkgs (CachyOS) are built with a different clang/lld than the system
-  # one, and objtool rejects objects from a mismatched toolchain.
-  clangMakeFlags = lib.optionalString kernelUsesClang (lib.escapeShellArgs kernel.commonMakeFlags);
-  # modules_install, not a bare copy: nixpkgs overrides Kbuild's cmd_sign so
-  # the install step writes a <module>.ko.cer beside each module, and newer
-  # aggregateModules fails the system build when one is missing (#130).
-  # Nixpkgs without that flag installs exactly as before.
-  installMakeFlags =
-    if kernelUsesClang
-    then clangMakeFlags
-    else lib.escapeShellArgs (builtins.filter (lib.hasPrefix "cmd_sign=") (kernel.commonMakeFlags or []));
+  # The kernel package set's own module make flags, as nixpkgs' modules use them:
+  # absolute paths to the toolchain the kernel was built with (kernels that pin
+  # their own nixpkgs, like CachyOS, use a different clang than the system, and
+  # objtool rejects mismatched objects), including the objcopy that BTF generation
+  # runs, and from nixpkgs 2026-10-13 on the kmodigest hook that signs modules.
+  moduleMakeFlags = lib.escapeShellArgs kernelPackages.kernelModuleMakeFlags;
+  # Through Kbuild's modules_install rather than copying the .ko: nixpkgs from
+  # 2026-10-13 on has the kernel's make flags sign each module with kmodigest
+  # there, and aggregateModules fails on a module without its .ko.cer
+  # (NixOS/nixpkgs#575192). The flags are always passed, since that signing
+  # hook is one of them. DEPMOD=true: NixOS runs depmod over the merged tree.
+  installModules = ''
+    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD \
+      ${moduleMakeFlags} \
+      INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=extra DEPMOD=true modules_install
+  '';
 
-  # The patches below are cut against this release and do not apply to
-  # 0.7.0, 0.7.1 or later versions, which rework the simple IPA.
-  libcameraPatchedVersion = "0.7.2";
+  # The 0.8.0 SoftISP patches (frame-length, awb-fast-start, agc-hold-steady)
+  # are cut against libcamera 0.8.0 (the version currently in nixpkgs).
+  libcameraPatchedVersion = "0.8.0";
 
   # Scoped patched libcamera: same patches/yamls as upstream
   # webcam-fix-book5.nix, but as a side package instead of a global
@@ -40,11 +44,10 @@
       ++ [
         ../webcam-fix-book5/libcamera-bayer-fix/bayer-fix-v0.7.patch
         ../webcam-fix-book5/libcamera-bayer-fix/gpu-debayer-texel-centre.patch
-        ../webcam-fix-book5/libcamera-bayer-fix/blc-channel-levels.patch
-        ../webcam-fix-book5/libcamera-bayer-fix/agc-min-gain-step.patch
-        ../webcam-fix-book5/libcamera-bayer-fix/awb-skip-saturated.patch
-        ../webcam-fix-book5/libcamera-bayer-fix/agc-exposure-target.patch
         ../webcam-fix-book5/libcamera-bayer-fix/sensor-keep-flips.patch
+        ../webcam-fix-book5/libcamera-bayer-fix/softisp-frame-length.patch
+        ../webcam-fix-book5/libcamera-bayer-fix/awb-fast-start.patch
+        ../webcam-fix-book5/libcamera-bayer-fix/agc-hold-steady.patch
       ];
 
     postPatch =
@@ -87,24 +90,18 @@
           fi
         fi
       '';
+    # Libcamera 0.8 renamed the Software ISP IPA from "simple" to "softisp"
+    # and reads tuning files from share/libcamera/ipa/softisp/.
     postInstall =
       (old.postInstall or "")
       + ''
         install -Dm644 ${../webcam-fix-book5/ov02c10.yaml} \
-          $out/share/libcamera/ipa/simple/ov02c10.yaml
-        install -Dm644 ${./ov02e10.yaml} \
-          $out/share/libcamera/ipa/simple/ov02e10.yaml
-      ''
-      # Per-channel pedestals as offset + slope * analogue gain, fitted from
-      # covered-lens raw frames at 1x-4x with dgain=1020 (960XHA). The sensor
-      # digital gain scales the offsets, so they only hold for that profile.
-      + lib.optionalString (cfg.lowNoise.enable && cfg.lowNoise.digitalGain == 1020) ''
-        substituteInPlace $out/share/libcamera/ipa/simple/ov02e10.yaml \
-          --replace-fail "      blackLevel: 4096" "      blackLevel: 4096
-              channelLevels:
-                r: [ 4023, -20 ]
-                g: [ 4016, 56 ]
-                b: [ 3995, 53 ]"
+          $out/share/libcamera/ipa/softisp/ov02c10.yaml
+        install -Dm644 ${../webcam-fix-book5/ov02e10-0.8.yaml} \
+          $out/share/libcamera/ipa/softisp/ov02e10.yaml
+        substituteInPlace $out/share/libcamera/ipa/softisp/ov02e10.yaml \
+          --replace-fail "relativeLuminanceTarget: 0.12" "relativeLuminanceTarget: ${toString cfg.relativeLuminanceTarget}" \
+          --replace-fail "yTarget: 0.12" "yTarget: ${toString cfg.relativeLuminanceTarget}"
       '';
   });
 
@@ -122,20 +119,17 @@
     src = visionDriversSrc;
 
     nativeBuildInputs =
-      kernel.moduleBuildDependencies
-      ++ [kernelPackages.kernel.dev cc pkgs.gnumake pkgs.perl]
+      [kernelPackages.kernel.dev cc pkgs.gnumake pkgs.perl pkgs.xz]
+      # pahole and the rest of what BTF generation and module compression need
+      ++ kernel.moduleBuildDependencies
       ++ lib.optionals kernelUsesClang [pkgs.llvmPackages.lld];
 
     buildPhase = ''
       make -C ${kernelPackages.kernel.dev}/lib/modules/${kernelPackages.kernel.modDirVersion}/build \
-        M=$PWD modules ${clangMakeFlags}
+        M=$PWD modules ${moduleMakeFlags}
     '';
 
-    installPhase = ''
-      make -C ${kernelPackages.kernel.dev}/lib/modules/${kernelPackages.kernel.modDirVersion}/build \
-        M=$PWD modules_install INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=extra \
-        DEPMOD=true ${installMakeFlags}
-    '';
+    installPhase = installModules;
 
     meta = with lib; {
       description = "Intel Vision Driver (intel_cvs) for Samsung Galaxy Book5 webcam support";
@@ -151,20 +145,17 @@
     src = ../webcam-fix-book5/ipu-bridge-fix;
 
     nativeBuildInputs =
-      kernel.moduleBuildDependencies
-      ++ [kernelPackages.kernel.dev cc pkgs.gnumake pkgs.perl]
+      [kernelPackages.kernel.dev cc pkgs.gnumake pkgs.perl pkgs.xz]
+      # pahole and the rest of what BTF generation and module compression need
+      ++ kernel.moduleBuildDependencies
       ++ lib.optionals kernelUsesClang [pkgs.llvmPackages.lld];
 
     buildPhase = ''
       make -C ${kernelPackages.kernel.dev}/lib/modules/${kernelPackages.kernel.modDirVersion}/build \
-        M=$PWD modules ${clangMakeFlags}
+        M=$PWD modules ${moduleMakeFlags}
     '';
 
-    installPhase = ''
-      make -C ${kernelPackages.kernel.dev}/lib/modules/${kernelPackages.kernel.modDirVersion}/build \
-        M=$PWD modules_install INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=extra \
-        DEPMOD=true ${installMakeFlags}
-    '';
+    installPhase = installModules;
 
     meta = with lib; {
       description = "Samsung ipu-bridge rotation fix for Galaxy Book5 cameras";
@@ -180,20 +171,17 @@
     src = ../webcam-fix-book5/ov02e10-lownoise-fix;
 
     nativeBuildInputs =
-      kernel.moduleBuildDependencies
-      ++ [kernelPackages.kernel.dev cc pkgs.gnumake pkgs.perl]
+      [kernelPackages.kernel.dev cc pkgs.gnumake pkgs.perl pkgs.xz]
+      # pahole and the rest of what BTF generation and module compression need
+      ++ kernel.moduleBuildDependencies
       ++ lib.optionals kernelUsesClang [pkgs.llvmPackages.lld];
 
     buildPhase = ''
       make -C ${kernelPackages.kernel.dev}/lib/modules/${kernelPackages.kernel.modDirVersion}/build \
-        M=$PWD modules ${clangMakeFlags}
+        M=$PWD modules ${moduleMakeFlags}
     '';
 
-    installPhase = ''
-      make -C ${kernelPackages.kernel.dev}/lib/modules/${kernelPackages.kernel.modDirVersion}/build \
-        M=$PWD modules_install INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=extra \
-        DEPMOD=true ${installMakeFlags}
-    '';
+    installPhase = installModules;
 
     meta = with lib; {
       description = "OV02E10 driver with analog gain cap and digital gain parameters";
@@ -327,6 +315,48 @@
     };
   };
 
+  cameraRelaySystray = pkgs.stdenvNoCC.mkDerivation {
+    pname = "camera-relay-systray";
+    version = "1.0";
+
+    src = ../camera-relay;
+
+    nativeBuildInputs = [pkgs.wrapGAppsHook3 pkgs.gobject-introspection];
+    buildInputs = [
+      pkgs.gtk3
+      pkgs.libayatana-appindicator
+      (pkgs.python3.withPackages (ps: [ps.pygobject3]))
+    ];
+
+    dontConfigure = true;
+    dontBuild = true;
+
+    # Persistence is the camera-relay user unit declared below. The tray's
+    # persistent toggles would write a second unit to ~/.config/systemd/user
+    # and cannot disable the NixOS one, so they are left out of the menu.
+    postPatch = ''
+      substituteInPlace camera-relay-systray.py \
+        --replace-fail 'RELAY_CMD = "/usr/local/bin/camera-relay"' \
+                       'RELAY_CMD = "${cameraRelay}/bin/camera-relay"' \
+        --replace-fail ${lib.escapeShellArg "        menu.append(self.item_persistent)\n\n        menu.append(Gtk.SeparatorMenuItem())\n"} "" \
+        --replace-fail ${lib.escapeShellArg "        menu.append(item_disable_hide)\n"} ""
+    '';
+
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 camera-relay-systray.py $out/bin/camera-relay-systray
+      install -Dm644 -t $out/share/icons/hicolor/symbolic/apps yaru-icons/*.svg
+      runHook postInstall
+    '';
+
+    meta = with lib; {
+      description = "Tray indicator for the Samsung Galaxy Book5 camera relay";
+      license = licenses.gpl2Only;
+      platforms = platforms.linux;
+      mainProgram = "camera-relay-systray";
+    };
+  };
+
   cameraRelayServiceEnvironment = {
     LIBCAMERA_IPA_MODULE_PATH = "${libcamera-book5}/lib/libcamera/ipa";
     GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPath "lib/gstreamer-1.0" (map lib.getLib [
@@ -435,6 +465,33 @@ in {
       '';
     };
 
+    relativeLuminanceTarget = lib.mkOption {
+      type = lib.types.numbers.between 0.01 0.99;
+      default = 0.12;
+      example = 0.14;
+      description = ''
+        Mean-luminance AGC target for OV02E10 on libcamera 0.8+ (0-1 scale;
+        libipa's default is 0.16, ov02e10-0.8.yaml uses 0.12 with backlight
+        constraints). Replaces the 0.7.2 exposureTarget option.
+      '';
+    };
+
+    exposureTarget = lib.mkOption {
+      type = lib.types.numbers.between 1 5;
+      default = 1.5;
+      description = ''
+        Deprecated 0.7.2-only AGC target (1-5 scale). Ignored by libcamera 0.8+,
+        which uses relativeLuminanceTarget instead.
+      '';
+    };
+
+    systray.enable = lib.mkEnableOption ''
+      the Camera Relay tray indicator, started with the graphical session.
+      It shows whether the relay is idle or streaming and can start or stop
+      it. Needs a StatusNotifierItem tray (KDE, waybar, GNOME with the
+      AppIndicator extension)
+    '';
+
     lowNoise = {
       enable = lib.mkEnableOption ''
         the OV02E10 low-noise driver, which caps analog gain and makes up the
@@ -472,11 +529,11 @@ in {
 
       assertions = [
         {
-          assertion = pkgs.libcamera.version == libcameraPatchedVersion;
+          assertion = libcamera-book5.version == libcameraPatchedVersion;
           message = ''
             hardware.samsungGalaxyBook.webcamFixBook5: the libcamera patches only
-            apply to ${libcameraPatchedVersion}, but nixpkgs provides
-            ${pkgs.libcamera.version}. Pin nixpkgs' libcamera to
+            apply to ${libcameraPatchedVersion}, but libcamera-book5 provides
+            ${libcamera-book5.version}. Pin libcamera-book5 to
             ${libcameraPatchedVersion} or update the patches in
             webcam-fix-book5/libcamera-bayer-fix.
           '';
@@ -521,7 +578,9 @@ in {
       };
 
       environment = {
-        systemPackages = [cameraRelay];
+        # The tray host looks its icons up by name, so they have to be in
+        # the system profile rather than only inside the tray's own wrapper.
+        systemPackages = [cameraRelay] ++ lib.optional cfg.systray.enable cameraRelaySystray;
 
         # No LIBCAMERA_IPA_MODULE_PATH in the session: the patched IPA shares
         # a changed SwIspStats layout with its own libcamera.so, so a stock
@@ -589,6 +648,18 @@ in {
             // lib.optionalAttrs (cfg.relayColorFilter != "") {
               RELAY_COLOR_FILTER = cfg.relayColorFilter;
             };
+        };
+
+        camera-relay-systray = lib.mkIf cfg.systray.enable {
+          description = "Camera Relay tray indicator";
+          partOf = ["graphical-session.target"];
+          after = ["graphical-session.target" "camera-relay.service"];
+          wantedBy = ["graphical-session.target"];
+          serviceConfig = {
+            ExecStart = lib.getExe cameraRelaySystray;
+            Restart = "on-failure";
+            RestartSec = 5;
+          };
         };
       };
   };
