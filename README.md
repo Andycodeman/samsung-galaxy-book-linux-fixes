@@ -225,7 +225,7 @@ The Galaxy Book4/5 laptops have built-in dual array digital microphones (DMIC). 
 - **Samsung Galaxy Book5 Pro 16" (960XHA)** — Ubuntu 24.04, kernel 6.19.2, webcam fix confirmed (correct colors + orientation with bayer fix)
 - **Samsung Galaxy Book5 Pro 16" (960XHA)** — Ubuntu 24.04.5, kernel 7.0.0-42-generic, [`resume-pl1-fix/`](resume-pl1-fix/) confirmed (no more 400 MHz `pl1` throttle after long suspends)
 - **Samsung Galaxy Book5 Pro 14" (940XHA)** — Fedora 45 (KDE Plasma), kernel 7.3.7, [`resume-pl1-fix/`](resume-pl1-fix/) confirmed (no more ~30 s of sluggishness after long suspends)
-- **Samsung Galaxy Book5 Pro 16" (960XHA)** — NixOS (unstable), kernel 7.0.10-cachyos, webcam fix confirmed (correct colors + orientation with bayer fix v0.7)
+- **Samsung Galaxy Book5 Pro 16" (960XHA)** — NixOS (unstable), kernel 7.3.7-cachyos-lto, speaker fix + webcam fix (correct colors + orientation with libcamera 0.8.0 SoftISP patches, low-noise OV02E10, systray) + [`resume-pl1-fix/`](resume-pl1-fix/) confirmed
 - **Samsung Galaxy Book4 Pro 360 (960QGK)** — Ubuntu 24.04.2, kernel 6.17.0-19-generic, webcam fix confirmed (community-confirmed, [#18](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/18))
 - **Samsung Galaxy Book5 Pro 360 (960QHA)** — Arch Linux, kernel 6.19.9, webcam fix confirmed (community-confirmed, [#22](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/22))
 - **Samsung Galaxy Book3 Pro 360 (960QFG)** — Ubuntu 24.04, webcam rotation fix confirmed (community-confirmed, [#17](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/17))
@@ -282,7 +282,7 @@ Thanks to the following users for their contributions and testing:
 - **[@MatiDegli](https://github.com/MatiDegli)** — Created [speaker-on/off/status helper scripts](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/discussions/4) for manually toggling the speaker fix on and off. These are genuinely useful for battery: the driver enables the amps at probe and never powers them down (the HDA playback hook can't fire without the missing alc269 quirk), so unloading the modules is currently the only way to switch the amps off. Community-contributed and not officially tested — use at your own discretion.
 - **[@pagliarinilucas](https://github.com/pagliarinilucas)** — NixOS module for the speaker fix (declarative kernel module build + I2C device setup). See [`nixos/`](nixos/).
 - **[@derwismtz](https://github.com/derwismtz)** — Tireless testing and Windows trace work that made the Book3 Pro 14" (NP940XFG) speaker fix possible. See [`speaker-fix-940xfg/`](speaker-fix-940xfg/) and [#44](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/44).
-- **[@ang3lo-azevedo](https://github.com/ang3lo-azevedo)** — Created the NixOS module for the Book5 webcam fix and helped test/verify the IPU7 CachyOS kernel compatibility.
+- **[@ang3lo-azevedo](https://github.com/ang3lo-azevedo)** — Created the NixOS modules for the Book5 webcam fix (including libcamera 0.8.0 SoftISP support) and resume PL1 fix, fixed out-of-tree kernel module builds for Clang/CachyOS and signed modules (`kernelModuleMakeFlags`, `modules_install`), and tested/verified the fixes on NixOS.
 
 ## Credits
 
@@ -304,9 +304,12 @@ NixOS users can use the declarative Nix modules in [`nixos/`](nixos/) instead of
 |---|---|
 | `nixos/speaker-fix-940xfg.nix` | Book3 Pro 14" (NP940XFG, ALC298) — silent internal speakers |
 | `nixos/samsung-speaker-fix.nix` | Book4 Pro/Ultra, Book5 Pro (MAX98390 amps) — silent internal speakers |
-| `nixos/webcam-fix-book5.nix` | Book5 (IPU7, OV02C10/OV02E10) — camera |
+| `nixos/webcam-fix-book5.nix` | Book5 (IPU7, OV02C10/OV02E10) — camera (libcamera 0.8.0 + relay + optional systray) |
+| `nixos/ipu-bridge-fix.nix` | Book5 convertibles on a native in-tree IPU7 stack — upside-down image without the relay |
+| `nixos/ov02c10-26mhz-fix.nix` | Book3 / Book4 whose OV02C10 rejects a 26 MHz clock — sensor never probes |
+| `nixos/resume-pl1-fix.nix` | Book5 (Lunar Lake) — ~400 MHz CPU PL1 throttle after long suspend |
 
-The MAX98390 speaker module builds the kernel modules from source, loads them at boot, and sets up I2C amplifier detection via systemd. The 940XFG module is userspace-only (`hda-verb` COEF init via udev + a resume hook). The Book5 webcam module loads the camera stack early, installs the relay and IPU7 module configuration, hides raw V4L2 nodes in WirePlumber, and starts the camera services. There is no Nix module for the Book3/Book4 IPU6 webcam fix ([`webcam-fix-libcamera/`](webcam-fix-libcamera/)) or the [`mic-fix/`](mic-fix/) yet — use the install scripts for those. Contributed by [@pagliarinilucas](https://github.com/pagliarinilucas) (speaker) and [@ang3lo-azevedo](https://github.com/ang3lo-azevedo) (Book5).
+The MAX98390 speaker module builds the kernel modules from source, loads them at boot, and sets up I2C amplifier detection via systemd. The 940XFG module is userspace-only (`hda-verb` COEF init via udev + a resume hook). The Book5 webcam module loads the camera stack early, installs the relay and IPU7 module configuration, hides raw V4L2 nodes in WirePlumber, and starts the camera services. The resume PL1 module runs `rapl-tau-pulse` on suspend/resume to clear post-suspend 400 MHz throttling on Lunar Lake. There is no Nix module for the Book3/Book4 IPU6 webcam *stack* ([`webcam-fix-libcamera/`](webcam-fix-libcamera/)) or the [`mic-fix/`](mic-fix/) yet — use the install scripts for those (the standalone `ov02c10-26mhz-fix.nix` module handles the 26 MHz sensor clock prerequisite). Contributed by [@pagliarinilucas](https://github.com/pagliarinilucas) (speaker) and [@ang3lo-azevedo](https://github.com/ang3lo-azevedo) (Book5 webcam and resume PL1 fix).
 
 If your camera image comes out upside-down on a Galaxy Book 360 / convertible (e.g. NP960QHA, NP960QFG, NP960QGK) — i.e. the bundled `ipu-bridge` kernel module override didn't engage — set `hardware.samsungGalaxyBook.webcamFixBook5.videoFlip = true;` in your NixOS configuration to flip the camera-relay output in userspace.
 
@@ -320,4 +323,4 @@ If you run into problems, please [open an issue](https://github.com/Andycodeman/
 
 ---
 
-*Last updated: 2026-04-26*
+*Last updated: 2026-12-10*

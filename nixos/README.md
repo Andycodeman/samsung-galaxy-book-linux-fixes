@@ -11,6 +11,7 @@ Declarative equivalents of the install scripts, for NixOS users.
 | [`webcam-fix-book5.nix`](webcam-fix-book5.nix) | Galaxy Book5 (IPU7, OV02C10/OV02E10) | Camera not detected, purple tint, upside-down image |
 | [`ipu-bridge-fix.nix`](ipu-bridge-fix.nix) | Galaxy Book5 convertibles on a native in-tree IPU7 stack | Upside-down image, without the relay |
 | [`ov02c10-26mhz-fix.nix`](ov02c10-26mhz-fix.nix) | Any Book3/Book4 whose OV02C10 rejects a 26 MHz clock | Sensor never probes at all |
+| [`resume-pl1-fix.nix`](resume-pl1-fix.nix) | Galaxy Book5 (Lunar Lake) | ~400 MHz CPU PL1 throttle after long s2idle suspend |
 
 Not sure which speaker fix applies? Run:
 
@@ -209,7 +210,7 @@ follow from that:
 - PipeWire's libcamera monitor is disabled. Applications see the camera only
   through the relay's V4L2 loopback node ("Built-in Front Camera"), not as a
   PipeWire libcamera source.
-- The patches apply to libcamera 0.7.2 only. On any other version the module
+- The patches apply to libcamera 0.8.0 only. On any other version the module
   fails evaluation with a message saying so instead of failing the build.
 
 `nixpkgsUnpatched` is gone along with the overlay it worked around. Remove it
@@ -221,13 +222,15 @@ Other options:
 |---|---|---|
 | `loopbackVideoNr` | `null` | Pin the relay loopback to `/dev/videoN`. Unset, it takes whichever number is free at module load, which races the IPU7 nodes. |
 | `relayColorFilter` | `""` | GStreamer filter stages applied to the relay output, e.g. `videobalance saturation=0.95`. |
+| `relativeLuminanceTarget` | `0.12` | Mean-luminance AGC target for OV02E10 on libcamera 0.8+ (`0.01`–`0.99`; replaces deprecated 0.7.2 `exposureTarget`). |
+| `systray.enable` | `false` | Start the Camera Relay StatusNotifierItem tray indicator with the graphical session. |
 | `lowNoise.enable` | `false` | OV02E10 driver that caps analog gain and makes up brightness with sensor digital gain. Reduces column noise and green shadows in dim rooms. |
 | `lowNoise.maxAnalogueGain` | `64` | Analog gain ceiling in sensor units (16 = 1x). |
 | `lowNoise.digitalGain` | `1020` | Fixed sensor digital gain (256 = 1x). |
 
-The OV02E10 tuning used here is [`ov02e10.yaml`](ov02e10.yaml) in this
-directory, not the shared `webcam-fix-book5/ov02e10.yaml`: it depends on the
-extra libcamera patches that only this module applies.
+The OV02E10 tuning used here is [`../webcam-fix-book5/ov02e10-0.8.yaml`](../webcam-fix-book5/ov02e10-0.8.yaml)
+(installed into `share/libcamera/ipa/softisp/ov02e10.yaml`), with
+`relativeLuminanceTarget` substituted at build time.
 
 ## `ipu-bridge-fix.nix`
 
@@ -241,7 +244,21 @@ hardware.samsungGalaxyBook.ipuBridgeFix.enable = true;
 
 Do not combine it with `webcamFixBook5`, which already ships the same module.
 
+## `resume-pl1-fix.nix`
+
+Work around Lunar Lake CPUs staying pinned at ~400 MHz for ~30 s after a long
+`s2idle` suspend (`pl1` throttle). Packages
+[`../resume-pl1-fix/rapl-tau-pulse.sh`](../resume-pl1-fix/rapl-tau-pulse.sh)
+and hooks it into `powerManagement.powerDownCommands` (`pre`, saving each
+machine's firmware PL1 time window) and `powerManagement.resumeCommands`
+(`post`, briefly pulsing the window so the limiter releases right away before
+restoring the saved value 5 s later).
+
+```nix
+hardware.samsungGalaxyBook.resumePl1Fix.enable = true;
+```
+
 ## Credits
 
 - [@pagliarinilucas](https://github.com/pagliarinilucas) — `samsung-speaker-fix.nix`
-- [@ang3lo-azevedo](https://github.com/ang3lo-azevedo) — `webcam-fix-book5.nix`
+- [@ang3lo-azevedo](https://github.com/ang3lo-azevedo) — `webcam-fix-book5.nix`, `resume-pl1-fix.nix`
