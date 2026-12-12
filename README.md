@@ -176,6 +176,10 @@ After a long suspend, Lunar Lake CPUs can stay pinned at ~400 MHz for ~30 s afte
 - Workaround only; the same bug is reported on non-Samsung Lunar Lake laptops
 - Reads each machine's own PL1 time window before every suspend, nothing hardcoded
 
+### [Battery Rescan Fix](battery-rescan/) — Missing `BAT1` / `ADP1` on unplugged cold boot (DKMS)
+
+On affected Galaxy Book4 models (confirmed on Galaxy Book4 Ultra `960XGL`), powering on without the charger plugged in hides `BAT1` and `ADP1` from `/sys/class/power_supply/` because `H_EC._REG` sets `WDC0 = 0x81`, causing `ADP1._STA` and `BAT1._STA` to return `0` during the initial ACPI scan. This stopgap DKMS module rescans unenumerated `ACPI0003`/`PNP0C0A` handles under `acpi_scan_lock` once `_STA` becomes present, without touching `EC.LINX` (preserving NVIDIA dGPU power notifications) — safe to remove once upstream `samsung-galaxybook` handles the rescan itself ([#134](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/134)).
+
 ### [Performance Modes & Power Limits](docs/performance-modes.md) — CPU PL1/PL2, DTT, and NVIDIA Dynamic Boost
 
 Hardware architecture documentation and diagnostics for Samsung platform profiles (`performance`, `balanced`, `quiet` / `power-saver`), thermald MMIO power limits, and enabling `nvidia-powerd` to unlock up to 80 W Dynamic Boost on discrete NVIDIA models (Galaxy Book4 Ultra).
