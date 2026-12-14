@@ -19,7 +19,12 @@
 #
 #   imports = [ /path/to/samsung-galaxy-book-linux-fixes/nixos/ov02c10-26mhz-fix.nix ];
 #   hardware.samsungGalaxyBook.ov02c10ClockFix.enable = true;
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.hardware.samsungGalaxyBook.ov02c10ClockFix;
@@ -28,19 +33,8 @@ let
   inherit (kernelPackages) kernel;
   kernelUsesClang = kernel.stdenv.cc.isClang or false;
   cc = if kernelUsesClang then pkgs.llvmPackages.clang-unwrapped else pkgs.gcc;
-  # The kernel's own make flags, not pkgs.llvmPackages: kernels that pin their
-  # own nixpkgs (CachyOS) are built with a different clang/lld than the system
-  # one, and objtool rejects objects from a mismatched toolchain.
-  clangMakeFlags = lib.optionalString kernelUsesClang
-    (lib.escapeShellArgs kernel.commonMakeFlags);
-  # modules_install, not a bare copy: nixpkgs overrides Kbuild's cmd_sign so
-  # the install step writes a <module>.ko.cer beside each module, and newer
-  # aggregateModules fails the system build when one is missing (#130).
-  # Nixpkgs without that flag installs exactly as before.
-  installMakeFlags =
-    if kernelUsesClang then clangMakeFlags
-    else lib.escapeShellArgs
-      (builtins.filter (lib.hasPrefix "cmd_sign=") (kernel.commonMakeFlags or [ ]));
+  # The kernel package set's own module make flags (see webcam-fix-book5.nix)
+  moduleMakeFlags = lib.escapeShellArgs kernelPackages.kernelModuleMakeFlags;
 
   ov02c10Module = pkgs.stdenvNoCC.mkDerivation {
     pname = "ov02c10-26mhz";
@@ -48,15 +42,19 @@ let
 
     src = ../ov02c10-26mhz-fix;
 
-    # pahole among them: kernels whose build dir carries vmlinux (nixpkgs
-    # since 2026-10) generate module BTF and fail without it.
-    nativeBuildInputs = kernel.moduleBuildDependencies
-      ++ [ kernel.dev cc pkgs.gnumake pkgs.perl ]
-      ++ lib.optionals kernelUsesClang [ pkgs.llvmPackages.lld ];
+    nativeBuildInputs = [
+      kernel.dev
+      cc
+      pkgs.gnumake
+      pkgs.perl
+      pkgs.xz
+    ]
+    ++ kernel.moduleBuildDependencies
+    ++ lib.optionals kernelUsesClang [ pkgs.llvmPackages.lld ];
 
     buildPhase = ''
       make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build \
-        M=$PWD modules ${clangMakeFlags}
+        M=$PWD modules ${moduleMakeFlags}
     '';
 
     # updates/ is where DKMS puts it. NixOS merges the kernel and every
@@ -64,10 +62,11 @@ let
     # result; depmod's default search order puts updates/ ahead of the in-tree
     # kernel/ tree, so this copy is the one modules.dep resolves to. Verified
     # against a synthetic in-tree conflict, not assumed.
+    # Through modules_install for the .ko.cer newer nixpkgs needs (see webcam-fix-book5.nix)
     installPhase = ''
-      make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build \
-        M=$PWD modules_install INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=updates \
-        DEPMOD=true ${installMakeFlags}
+      make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD \
+        ${moduleMakeFlags} \
+        INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=updates DEPMOD=true modules_install
     '';
 
     meta = with lib; {
