@@ -55,6 +55,16 @@ curl -sL https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/archive/
 
 To uninstall: `sudo ./uninstall.sh && sudo reboot`
 
+### Fingerprint Fix (enrolled finger is forgotten) — Egis reader `1c7a:05a1`, Arch-based distros
+
+> Builds libfprint with SDCP support (upstream MR !547) as `libfprint-sdcp`, so the Egis match-on-chip reader keeps enrolled fingers. Run with `sudo` from your normal account; answer **y** when pacman asks to replace `libfprint`. **Note:** this replaces your fingerprint library with an upstream branch that is still under review and gets no distro updates; read the warning at the top of [its README](fingerprint-fix/) first.
+
+```bash
+curl -sL https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/archive/refs/heads/main.tar.gz | tar xz && cd samsung-galaxy-book-linux-fixes-main/fingerprint-fix && sudo ./install.sh
+```
+
+To uninstall: `sudo ./uninstall.sh`
+
 ### Webcam Fix (built-in camera not detected) — Galaxy Book3 / Book4 (Meteor Lake / Raptor Lake)
 
 > **Recommended:** Uses the open-source libcamera stack with PipeWire. Supports **Ubuntu, Fedora, and Arch-based distros**. Includes an on-demand camera relay for apps that don't support PipeWire (Zoom, OBS, VLC) — near-zero CPU when idle, camera activates only when an app opens the device.
@@ -180,6 +190,13 @@ After a long suspend, Lunar Lake CPUs can stay pinned at ~400 MHz for ~30 s afte
 
 On affected Galaxy Book4 models (confirmed on Galaxy Book4 Ultra `960XGL`), powering on without the charger plugged in hides `BAT1` and `ADP1` from `/sys/class/power_supply/` because `H_EC._REG` sets `WDC0 = 0x81`, causing `ADP1._STA` and `BAT1._STA` to return `0` during the initial ACPI scan. This stopgap DKMS module rescans unenumerated `ACPI0003`/`PNP0C0A` handles under `acpi_scan_lock` once `_STA` becomes present, without touching `EC.LINX` (preserving NVIDIA dGPU power notifications) — safe to remove once upstream `samsung-galaxybook` handles the rescan itself ([#134](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/134)).
 
+### [Fingerprint Fix](fingerprint-fix/) — Egis match-on-chip reader (`1c7a:05a1`) via SDCP
+
+On Galaxy Books with the Egis (LighTuning) `1c7a:05a1` reader, enrolling a finger seems to succeed but verifying fails with "Print was not found on the devices storage": newer reader firmware only stores fingers over SDCP, which released libfprint lacks. This builds libfprint from upstream [MR !547](https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/547) (SDCP v2) plus three small fixes, packaged from [madeitdisfar/libfprint-sdcp](https://github.com/madeitdisfar/libfprint-sdcp).
+
+- Arch-based distros only for now (built with `makepkg`, installed as `libfprint-sdcp` in place of `libfprint`)
+- Switch back with `uninstall.sh` once a libfprint release includes SDCP
+
 ### [Performance Modes & Power Limits](docs/performance-modes.md) — CPU PL1/PL2, DTT, and NVIDIA Dynamic Boost
 
 Hardware architecture documentation and diagnostics for Samsung platform profiles (`performance`, `balanced`, `quiet` / `power-saver`), thermald MMIO power limits, and enabling `nvidia-powerd` to unlock up to 80 W Dynamic Boost on discrete NVIDIA models (Galaxy Book4 Ultra).
@@ -233,6 +250,7 @@ The Galaxy Book4/5 laptops have built-in dual array digital microphones (DMIC). 
 - **Samsung Galaxy Book4 Pro 360 (960QGK)** — Ubuntu 24.04.2, kernel 6.17.0-19-generic, webcam fix confirmed (community-confirmed, [#18](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/18))
 - **Samsung Galaxy Book5 Pro 360 (960QHA)** — Arch Linux, kernel 6.19.9, webcam fix confirmed (community-confirmed, [#22](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/22))
 - **Samsung Galaxy Book3 Pro 360 (960QFG)** — Ubuntu 24.04, webcam rotation fix confirmed (community-confirmed, [#17](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/17))
+- **Samsung Galaxy Book3 Pro 360 (NP960QFG)** — Arch Linux, kernel 7.3.5, [`fingerprint-fix/`](fingerprint-fix/) confirmed: Egis `1c7a:05a1` keeps enrolled fingers, verify, `sudo` and login work
 - **Samsung Galaxy Book3 Pro 14" (NP940XFG-KC1US)** — Ubuntu 26.04, kernel 7.0.0-14-generic, [`speaker-fix-940xfg/`](speaker-fix-940xfg/) confirmed full stereo from internal speakers (community-confirmed, [#44](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/44))
 - **Samsung Galaxy Book4 Pro (NP940XGK, subsystem 0x144dca07)** — Zorin OS 18.1, kernel 6.17.0-23-generic, speaker fix confirmed (community-confirmed, [#53](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/53)); also Ubuntu 26.04.1 LTS, kernel 7.0.0-38-generic, all four amps (community-confirmed, [reported on PR #5616](https://github.com/thesofproject/linux/pull/5616#issuecomment-6096889167))
 - **Samsung Galaxy Book2 Pro SE (NP950XGK-KA2FR, subsystem 0x144dc896)** — Ubuntu 26.04, kernel 7.0.0-42-generic, speaker fix confirmed, internal mic still works on the default SOF path (community-confirmed, [#137](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/137)). OLED brightness control needs `i915.enable_dpcd_backlight=3` on the kernel command line (`=1` is not enough)
