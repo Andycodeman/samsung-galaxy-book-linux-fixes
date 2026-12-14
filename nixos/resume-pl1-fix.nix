@@ -26,7 +26,6 @@
 
     dontConfigure = true;
     dontBuild = true;
-    dontFixup = true;
 
     installPhase = ''
       install -Dm755 rapl-tau-pulse.sh $out/bin/rapl-tau-pulse

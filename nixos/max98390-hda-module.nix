@@ -4,6 +4,7 @@
   kernel,
   kernelModuleMakeFlags,
   fetchFromGitHub,
+  gcc,
   xz,
   sourceType ? "github",
   localSrc ? ../speaker-fix/src,
@@ -33,7 +34,9 @@ stdenvNoCC.mkDerivation {
   inherit src;
   sourceRoot = lib.optionalString (sourceType == "github") "source/speaker-fix/src";
 
-  nativeBuildInputs = kernel.moduleBuildDependencies ++ [ xz ];
+  # stdenvNoCC gives no default compiler, and a gcc-built kernel still invokes gcc
+  # (which needs binutils for 'as'), so add gcc. Clang kernels bring their own.
+  nativeBuildInputs = kernel.moduleBuildDependencies ++ [ gcc xz ];
 
   # The kernel package set's own module make flags (see webcam-fix-book5.nix): they
   # name the toolchain the kernel was built with, gcc or clang alike

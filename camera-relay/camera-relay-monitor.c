@@ -333,6 +333,11 @@ static int read_full(int fd, char *buf, int n, int out_fd, const char *black_fra
 			}
 			/* Hand control back so the caller can still count
 			 * clients while the pipeline produces nothing. */
+			/* One second of silence is read by position. With no bytes yet
+			 * (between frames) return READ_SILENT, so the caller keeps counting
+			 * clients and waits up to STALL_SECS. Partway through a frame return
+			 * the short read instead: a stall mid-frame is a stronger sign of a
+			 * dead pipeline, so the caller drops it at once with no extra grace. */
 			if (++silent >= READ_SILENT_POLLS)
 				return total == 0 ? READ_SILENT : total;
 			continue;

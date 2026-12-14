@@ -222,7 +222,7 @@ Other options:
 |---|---|---|
 | `loopbackVideoNr` | `null` | Pin the relay loopback to `/dev/videoN`. Unset, it takes whichever number is free at module load, which races the IPU7 nodes. |
 | `relayColorFilter` | `""` | GStreamer filter stages applied to the relay output, e.g. `videobalance saturation=0.95`. |
-| `relativeLuminanceTarget` | `0.12` | Mean-luminance AGC target for OV02E10 on libcamera 0.8+ (`0.01`–`0.99`; replaces deprecated 0.7.2 `exposureTarget`). |
+| `relativeLuminanceTarget` | `0.12` | Mean-luminance AGC target for OV02E10 on libcamera 0.8+ (`0.01`–`0.99`). |
 | `systray.enable` | `false` | Start the Camera Relay StatusNotifierItem tray indicator with the graphical session. |
 | `lowNoise.enable` | `false` | OV02E10 driver that caps analog gain and makes up brightness with sensor digital gain. Reduces column noise and green shadows in dim rooms. |
 | `lowNoise.maxAnalogueGain` | `64` | Analog gain ceiling in sensor units (16 = 1x). |

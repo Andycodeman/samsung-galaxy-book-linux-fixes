@@ -315,6 +315,20 @@
     };
   };
 
+  # The tray runs RELAY_CMD for both status and the start and stop actions.
+  # Status needs the service's RuntimeDirectory to read the right state file,
+  # but start and stop must go through systemd: it owns that directory and the
+  # on-demand service settings, and removes the directory when the service
+  # stops. So wrap: systemctl for start and stop, the real binary with
+  # RUNTIME_DIRECTORY set for everything else.
+  relayTrayCmd = pkgs.writeShellScript "camera-relay-tray-cmd" ''
+    case "$1" in
+      start|stop) exec ${pkgs.systemd}/bin/systemctl --user "$1" camera-relay.service ;;
+    esac
+    export RUNTIME_DIRECTORY="$XDG_RUNTIME_DIR/camera-relay"
+    exec ${cameraRelay}/bin/camera-relay "$@"
+  '';
+
   cameraRelaySystray = pkgs.stdenvNoCC.mkDerivation {
     pname = "camera-relay-systray";
     version = "1.0";
@@ -337,7 +351,7 @@
     postPatch = ''
       substituteInPlace camera-relay-systray.py \
         --replace-fail 'RELAY_CMD = "/usr/local/bin/camera-relay"' \
-                       'RELAY_CMD = "${cameraRelay}/bin/camera-relay"' \
+                       'RELAY_CMD = "${relayTrayCmd}"' \
         --replace-fail ${lib.escapeShellArg "        menu.append(self.item_persistent)\n\n        menu.append(Gtk.SeparatorMenuItem())\n"} "" \
         --replace-fail ${lib.escapeShellArg "        menu.append(item_disable_hide)\n"} ""
     '';
@@ -472,16 +486,7 @@ in {
       description = ''
         Mean-luminance AGC target for OV02E10 on libcamera 0.8+ (0-1 scale;
         libipa's default is 0.16, ov02e10-0.8.yaml uses 0.12 with backlight
-        constraints). Replaces the 0.7.2 exposureTarget option.
-      '';
-    };
-
-    exposureTarget = lib.mkOption {
-      type = lib.types.numbers.between 1 5;
-      default = 1.5;
-      description = ''
-        Deprecated 0.7.2-only AGC target (1-5 scale). Ignored by libcamera 0.8+,
-        which uses relativeLuminanceTarget instead.
+        constraints).
       '';
     };
 
