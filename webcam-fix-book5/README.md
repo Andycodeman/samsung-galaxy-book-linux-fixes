@@ -177,9 +177,11 @@ After (re)building, restart PipeWire so apps pick up the new library: `systemctl
 
 **Thin coloured lines on the GPU debayer.** Since 0.7, libcamera's Software ISP debayers on the GPU by default. With unpacked Bayer data and an output smaller than the native size (1920x1080 from the OV02E10's 1928x1088) the shader scales the picture, and a few rows and columns come out as thin magenta or blue lines (rows 240 and 720, columns 720 and 1201), easiest to see when something moves. The build applies `gpu-debayer-texel-centre.patch` on every libcamera version that has the GPU debayer, libraries-only installs included. libcamera 0.8 prefers packed Bayer formats where the receiver offers them, and those go through a different shader that doesn't have this problem. If you already have the Bayer fix built, re-running `./install.sh` won't add the patch; rebuild with `sudo ./libcamera-bayer-fix/build-patched-libcamera.sh --uninstall`, then `./install.sh`. Setting `LIBCAMERA_SOFTISP_MODE=cpu` also removes the lines, at a much higher CPU cost.
 
-**Vertical banding in low light (OV02E10).** If you still see vertical stripes in dim lighting after applying the main webcam fix, an optional low-noise sensor driver fix is available: [OV02E10 low-noise fix](./ov02e10-lownoise-fix/). It limits analog gain and compensates with digital gain to reduce banding while maintaining brightness. This fix is not installed by the main installer. See the linked README for installation and uninstall instructions.
-
 **`tune-ccm.sh` cannot fix this.** If you've tried the CCM presets and none of them removes the purple, that's expected — the tint is a bayer-pattern shift, not a colour-matrix error. Flipping the sensor folds the red and blue samples onto the same positions, so the information needed to separate them is gone; no 3×3 matrix can recover it. Only the patched libcamera above corrects it. Once the bayer fix is active, `tune-ccm.sh` is still useful for any remaining mild green/warm cast (and it now warns you up front on OV02E10 if the bayer fix doesn't look active).
+
+### OV02E10 vertical banding in low light
+
+If you still see vertical stripes in dim lighting after applying the main webcam fix ([#67](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/67)), an optional low-noise sensor driver fix is available: [OV02E10 low-noise fix](./ov02e10-lownoise-fix/). It limits analog gain and compensates with digital gain to reduce banding while maintaining brightness. This fix is not installed by the main installer. See the linked README for installation and uninstall instructions.
 
 ### Concurrent camera access (only one app at a time)
 
