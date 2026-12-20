@@ -179,6 +179,10 @@ After (re)building, restart PipeWire so apps pick up the new library: `systemctl
 
 **`tune-ccm.sh` cannot fix this.** If you've tried the CCM presets and none of them removes the purple, that's expected — the tint is a bayer-pattern shift, not a colour-matrix error. Flipping the sensor folds the red and blue samples onto the same positions, so the information needed to separate them is gone; no 3×3 matrix can recover it. Only the patched libcamera above corrects it. Once the bayer fix is active, `tune-ccm.sh` is still useful for any remaining mild green/warm cast (and it now warns you up front on OV02E10 if the bayer fix doesn't look active).
 
+### OV02E10 vertical banding in low light
+
+If you still see vertical stripes in dim lighting after applying the main webcam fix ([#67](https://github.com/Andycodeman/samsung-galaxy-book-linux-fixes/issues/67)), an optional low-noise sensor driver fix is available: [OV02E10 low-noise fix](./ov02e10-lownoise-fix/). It limits analog gain and compensates with digital gain to reduce banding while maintaining brightness. This fix is not installed by the main installer. See the linked README for installation and uninstall instructions.
+
 ### Concurrent camera access (only one app at a time)
 
 libcamera on IPU7 currently supports only one client at a time. If Firefox is using the camera, qcam (or any other app) cannot access it simultaneously — and vice versa. This is the root cause of "Firefox conflicts with qcam" reports. Close the first app before opening another, or reboot if the camera becomes unresponsive.
